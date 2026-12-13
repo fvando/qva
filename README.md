@@ -7,6 +7,7 @@ mostra a resposta numa interface web responsiva acessível pelo telemóvel.
 Fonte de verdade da especificação:
 [`PROMPT DE DESENVOLVIMENTO — QUESTION VISION ASSISTANT.md`](PROMPT%20DE%20DESENVOLVIMENTO%20%E2%80%94%20QUESTION%20VISION%20ASSISTANT.md).
 Guia do agente: [`AGENTS.md`](AGENTS.md).
+Manual de uso (subir a stack, configurar câmera e LLM): [`MANUAL_USO.md`](MANUAL_USO.md).
 
 ## Arquitetura (pipeline)
 

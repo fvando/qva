@@ -1,7 +1,7 @@
-# Script para iniciar mitmproxy em modo interceptacao da app iSwi
+# Script para iniciar mitmproxy em modo interceptacao de apps de camera (iSwi, O-KAM, etc.)
 
 $PORT = 8888
-$IP = "192.168.1.4"
+$IP = "192.168.68.109"
 $ADDON = "d:\ott\qva\mitm_logger.py"
 $LOG_FILE = "d:\ott\qva\mitm_traffic.log"
 
@@ -10,18 +10,20 @@ Write-Host "Porta: $PORT"
 Write-Host "IP: $IP"
 Write-Host "Log: $LOG_FILE"
 Write-Host ""
-Write-Host "*** INSTRUCOES PARA O TELEMOVEL ***" -ForegroundColor Yellow
-Write-Host "1. Vai a Definicoes > Wi-Fi > (rede) > Configuracoes avancadas"
-Write-Host "2. Proxy manual: $IP`:$PORT"
+Write-Host "*** INSTRUCOES PARA O IPHONE ***" -ForegroundColor Yellow
+Write-Host "1. Definicoes > Wi-Fi > (i) na rede ligada > Configurar Proxy > Manual"
+Write-Host "2. Servidor: $IP   Porta: $PORT"
 Write-Host "3. Carrega o certificado CA:"
-Write-Host "   - Abre em navegador: http://mitm.it"
-Write-Host "   - Descarrega o certificado Android"
-Write-Host "   - Instala em Definicoes > Seguranca > Certificados instalados"
-Write-Host "4. Abre a app iSwi e interage com a camera"
+Write-Host "   - Abre Safari e vai a: http://mitm.it"
+Write-Host "   - Descarrega o perfil iOS"
+Write-Host "   - Definicoes > Perfil descarregado > Instalar (pede o codigo do iPhone)"
+Write-Host "   - Definicoes > Geral > Informacoes > Definicoes de confianca de certificados"
+Write-Host "     > ativa confianca total para 'mitmproxy'"
+Write-Host "4. Abre a app O-KAM Pro e ve a camera ao vivo"
 Write-Host "5. O trafego vai aparecer em TEMPO REAL abaixo:"
 Write-Host ""
 Write-Host "Ctrl+C para parar."
 Write-Host ""
 
-# Inicia mitmproxy via Python module
-python -m mitmproxy.tools.mitmproxy --listen-host $IP --listen-port $PORT --mode regular -s "$ADDON" --set connection_strategy=eager
+# Inicia mitmdump (modo nao-interativo, melhor para correr em background/terminal nao-TTY)
+& "C:\Users\vando.moreira\AppData\Local\Programs\Python\Python310\Scripts\mitmdump.exe" --listen-host $IP --listen-port $PORT --mode regular -s "$ADDON" --set connection_strategy=eager
