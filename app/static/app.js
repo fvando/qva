@@ -47,6 +47,74 @@
   refreshHealth();
   setInterval(refreshHealth, 15000);
 
+  // -- Seletor de fornecedor LLM (TASK-018) ------------------------------
+  var providerSelect = $("provider-select");
+  var providerKeyInput = $("provider-key");
+  var providerApplyBtn = $("provider-apply");
+  var providerMsg = $("provider-msg");
+  var providerPresets = [];
+
+  async function loadProviders() {
+    try {
+      var data = await (await fetch("/api/llm/providers")).json();
+      providerPresets = data.presets || [];
+      providerSelect.innerHTML = "";
+      providerPresets.forEach(function (p) {
+        var o = document.createElement("option");
+        o.value = p.id;
+        o.textContent = p.label + (p.paid ? " ($)" : "");
+        providerSelect.appendChild(o);
+      });
+      // Pré-seleciona o preset cujo base_url bate com o ativo, senão "custom".
+      var match = providerPresets.find(function (p) {
+        return p.base_url && p.base_url === data.active_base_url;
+      });
+      providerSelect.value = match ? match.id : "custom";
+      toggleKeyInput();
+    } catch (e) { /* ignora — fica com o preset vazio */ }
+  }
+
+  function toggleKeyInput() {
+    var preset = providerPresets.find(function (p) { return p.id === providerSelect.value; });
+    var needsKey = preset ? preset.requires_key : true;
+    providerKeyInput.hidden = !needsKey && providerSelect.value !== "custom";
+    if (providerSelect.value === "custom") providerKeyInput.hidden = false;
+  }
+  providerSelect.addEventListener("change", toggleKeyInput);
+  loadProviders();
+
+  providerApplyBtn.addEventListener("click", async function () {
+    providerApplyBtn.disabled = true;
+    providerMsg.textContent = "a validar...";
+    providerMsg.dataset.kind = "";
+    try {
+      var r = await fetch("/api/llm/provider", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          provider: providerSelect.value,
+          api_key: providerKeyInput.hidden ? "" : providerKeyInput.value,
+        }),
+      });
+      var body = await r.json().catch(function () { return {}; });
+      if (r.ok) {
+        providerMsg.dataset.kind = "ok";
+        providerMsg.textContent = "fornecedor ativo: " + (body.active_model || body.active_base_url);
+        providerKeyInput.value = "";
+        loadModels();
+        loadLlmStatus();
+      } else {
+        providerMsg.dataset.kind = "error";
+        providerMsg.textContent = body.detail || "falha ao trocar fornecedor";
+      }
+    } catch (e) {
+      providerMsg.dataset.kind = "error";
+      providerMsg.textContent = "erro de rede";
+    } finally {
+      providerApplyBtn.disabled = false;
+    }
+  });
+
   // -- Seletor de modelo LLM + estado do serviço --------------------
   var modelSelect = $("model-select");
   var llmBadge = $("llm-badge");
@@ -279,7 +347,11 @@
   }
 
   function hide(id) { $(id).hidden = true; }
-  function show(id) { $(id).hidden = false; }
+  function show(id) {
+    $(id).hidden = false;
+    var placeholder = $("results-placeholder");
+    if (placeholder) placeholder.hidden = true;
+  }
 
   function renderQuestion(q) {
     if (!q) return;

@@ -14,9 +14,10 @@ import time
 
 from app.camera.base import CameraError, CameraSource
 from app.camera.browser import BrowserCamera
+from app.camera.discovery import rediscover_url
 from app.camera.factory import build_camera
 from app.camera.file_camera import FileCamera
-from app.camera.rtsp import HTTPIPCamera, RTSPCamera
+from app.camera.rtsp import HTTPIPCamera, RTSPCamera, redact_url
 from app.camera.usb import USBCamera, list_video_input_names, probe_device
 from app.config import CameraType, Settings
 
@@ -28,6 +29,10 @@ _MAX_USB_PROBE = 5
 # a câmera. Evita que /health (15s) + /api/camera/status abram/fechem a webcam
 # repetidamente — a webcam USB é lenta a re-inicializar e isso causava falhas.
 _AVAILABILITY_CACHE_S = 8.0
+# Cooldown entre tentativas de auto-descoberta (TASK-019) — varrer a
+# sub-rede é caro e só vale a pena repetir de longe em longe, não a cada
+# falha de is_available() (que já é chamado a cada poucos segundos).
+_REDISCOVERY_COOLDOWN_S = 120.0
 
 
 class CameraManager(CameraSource):
@@ -51,6 +56,8 @@ class CameraManager(CameraSource):
         self._desc = _describe(settings.camera_type.value, _initial_target(settings))
         self._avail_value = False
         self._avail_ts = 0.0
+        self._last_rediscovery_ts = 0.0
+        self._rediscovery_running = False
 
     @property
     def browser_camera(self) -> BrowserCamera:
@@ -85,7 +92,51 @@ class CameraManager(CameraSource):
                 ok = False
             self._avail_value = ok
             self._avail_ts = now
+
+        if not ok:
+            self._maybe_start_rediscovery()
         return ok
+
+    def _maybe_start_rediscovery(self) -> None:
+        """Dispara a auto-descoberta (TASK-019) numa thread em segundo
+        plano, nunca bloqueando quem chamou `is_available()` — a varredura
+        da sub-rede demora segundos, e `/health` é sondado pela UI a cada
+        poucos segundos; bloqueá-lo tornaria a UI inteira lenta sempre que
+        a câmera caísse.
+        """
+        with self._lock:
+            desc = dict(self._desc)
+            if desc.get("type") not in ("rtsp", "http"):
+                return
+            now = time.monotonic()
+            if now - self._last_rediscovery_ts < _REDISCOVERY_COOLDOWN_S:
+                return
+            if self._rediscovery_running:
+                return
+            self._last_rediscovery_ts = now
+            self._rediscovery_running = True
+
+        thread = threading.Thread(
+            target=self._run_rediscovery, args=(desc,), daemon=True
+        )
+        thread.start()
+
+    def _run_rediscovery(self, desc: dict) -> None:
+        try:
+            current_url = desc.get("target", "")
+            new_url = rediscover_url(current_url)
+            if not new_url or new_url == current_url:
+                return
+
+            logger.info("CAMERA_REDISCOVERY_ATTEMPT", extra={"model": redact_url(new_url)})
+            try:
+                self.select(desc["type"], new_url)
+                logger.info("CAMERA_REDISCOVERY_SUCCESS", extra={"model": redact_url(new_url)})
+            except CameraError:
+                logger.info("CAMERA_REDISCOVERY_FAILED", extra={"model": redact_url(new_url)})
+        finally:
+            with self._lock:
+                self._rediscovery_running = False
 
     def _mark_available(self, ok: bool) -> None:
         with self._lock:

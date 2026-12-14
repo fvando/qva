@@ -25,8 +25,13 @@ logger = logging.getLogger(__name__)
 class HttpLLMClient(LLMClient):
     def __init__(self, settings: Settings, client: httpx.AsyncClient | None = None) -> None:
         self._settings = settings
-        # Modelo ativo — começa no do `.env`, pode ser trocado na UI em runtime.
+        # Modelo/fornecedor ativos — começam no `.env`, trocáveis na UI em
+        # runtime (TASK-018). `_settings` fica só como valor por omissão;
+        # nenhum outro método deve voltar a ler `_settings.llm_base_url` /
+        # `_settings.llm_api_key` diretamente.
         self._model = settings.llm_model
+        self._base_url = settings.llm_base_url
+        self._api_key = settings.llm_api_key
         # Permite injetar um cliente nos testes (httpx.MockTransport).
         self._client = client
         self._owns_client = client is None
@@ -35,15 +40,30 @@ class HttpLLMClient(LLMClient):
     def model(self) -> str:
         return self._model
 
+    @property
+    def base_url(self) -> str:
+        return self._base_url
+
     def set_model(self, model: str) -> None:
         self._model = model
+
+    def set_provider(self, base_url: str, api_key: str = "", model: str | None = None) -> None:
+        """Troca fornecedor (URL + chave) em runtime, sem tocar no `.env`.
+
+        A chave fica só em memória do processo — nunca é persistida nem
+        logada. Se o processo reiniciar, volta ao valor do `.env`.
+        """
+        self._base_url = base_url.rstrip("/")
+        self._api_key = api_key
+        if model:
+            self._model = model
 
     async def list_models(self) -> list[str]:
         """Modelos disponíveis no serviço.
 
         Tenta `/api/tags` (Ollama) e depois `/v1/models` (OpenAI/OpenRouter/...).
         Devolve `[]` se nenhuma rota responder."""
-        base = self._settings.llm_base_url.rstrip("/")
+        base = self._base_url
         headers = self._headers()
 
         # Ollama
@@ -117,8 +137,8 @@ class HttpLLMClient(LLMClient):
 
     def _headers(self) -> dict:
         headers = {"Content-Type": "application/json"}
-        if self._settings.llm_api_key:
-            headers["Authorization"] = f"Bearer {self._settings.llm_api_key}"
+        if self._api_key:
+            headers["Authorization"] = f"Bearer {self._api_key}"
         return headers
 
     # -- extração da resposta -----------------------------------------
@@ -169,7 +189,7 @@ class HttpLLMClient(LLMClient):
         raise last_error  # type: ignore[misc]
 
     async def _generate_once(self, request: LLMRequest, model: str) -> LLMResponse:
-        url = self._settings.llm_url
+        url = f"{self._base_url}/{self._settings.llm_endpoint.lstrip('/')}"
         payload = self._build_payload(request)
         payload["model"] = model
         t0 = time.perf_counter()
@@ -216,7 +236,7 @@ class HttpLLMClient(LLMClient):
         """Sonda barata: verifica que o serviço está acessível (sem gastar
         uma inferência). Para APIs cloud, um GET a `/v1/models` ou ao host.
         Qualquer resposta HTTP (mesmo 401/404) significa "acessível"."""
-        base = self._settings.llm_base_url.rstrip("/")
+        base = self._base_url
         headers = self._headers()
         for url in (f"{base}/v1/models", f"{base}/api/tags", base):
             try:

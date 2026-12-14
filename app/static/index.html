@@ -22,14 +22,25 @@
         <span class="chip"><span class="dot" data-service="llm"></span> LLM</span>
         <span class="chip"><span class="dot" data-service="server"></span> Servidor</span>
       </div>
-      <div class="model-picker">
-        <label for="model-select">Modelo</label>
-        <select id="model-select"></select>
-        <span id="llm-badge" class="badge" hidden></span>
-      </div>
+      <details id="commands">
+        <summary>Comandos (fornecedor / modelo)</summary>
+        <div class="model-picker">
+          <label for="provider-select">Fornecedor</label>
+          <select id="provider-select"></select>
+          <input id="provider-key" type="password" placeholder="API key" hidden />
+          <button id="provider-apply" class="ghost" type="button">Aplicar</button>
+        </div>
+        <div class="model-picker">
+          <label for="model-select">Modelo</label>
+          <select id="model-select"></select>
+          <span id="llm-badge" class="badge" hidden></span>
+        </div>
+        <p id="provider-msg" class="camera-msg"></p>
+      </details>
     </header>
 
     <main>
+      <div id="capture-col">
       <section class="card" id="preview-card">
         <div class="card-head">
           <h2>Preview</h2>
@@ -79,8 +90,12 @@
           <button id="clear-pages" class="ghost" type="button" disabled>Limpar</button>
         </div>
       </details>
+      </div>
 
       <div id="results">
+        <p id="results-placeholder" class="results-placeholder">
+          A resposta aparece aqui depois de capturar uma questão.
+        </p>
         <section class="card" id="question-card" hidden>
           <div class="card-head">
             <h2>Questão <span id="question-type" class="tag"></span></h2>

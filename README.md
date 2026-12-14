@@ -18,6 +18,24 @@ Camera → ImageProcessor → QuestionExtractor → QuestionSolver → LLMClient
 Nenhum módulo conhece os detalhes internos dos outros — só as interfaces
 públicas. Trocar webcam USB por câmera IP (RTSP) não altera o pipeline.
 
+Câmeras RTSP/HTTP também têm resiliência automática a troca de IP: se o
+DHCP reatribuir outro endereço à câmera, `CameraManager` deteta a falha
+e tenta redescobri-la na mesma sub-rede /24 antes de desistir
+(`app/camera/discovery.py`, TASK-019). A varredura corre em background
+(nunca bloqueia `/health`) e no máximo uma vez a cada 120s — zero custo
+enquanto a câmera responde normalmente. Só assume a troca se a nova URL
+realmente abrir e capturar um frame.
+
+### Layout responsivo (TASK-021)
+
+Em telemóvel em portrait (tipicamente 360–480px, abaixo de `560px`) a
+interface é coluna única — preview, captura e resultados empilhados. A
+partir de `560px` (telemóvel em landscape, tablet, desktop), `<main>`
+passa a grid de 2 colunas: preview+captura à esquerda, resultados à
+direita, para aproveitar melhor o espaço horizontal. Também é possível
+colapsar os comandos (fornecedor/modelo) no cabeçalho para ganhar espaço
+vertical.
+
 ### Câmeras suportadas
 
 | Tipo | O que é |
@@ -165,8 +183,13 @@ Ver [`.env.example`](.env.example). Destaques:
 | TASK-015 | ChangeDetector | ✅ concluída |
 | TASK-016 | Captura automática opcional | ✅ concluída |
 | TASK-017 | RTSPCamera | ✅ concluída |
+| TASK-018 | Seletor de fornecedor LLM na UI | ✅ concluída |
+| TASK-019 | Auto-descoberta de câmera RTSP (mudança de IP) | ✅ concluída |
+| TASK-020 | Presets OpenAI + Claude (via OpenRouter) | ✅ concluída |
+| TASK-021 | Layout em 2 colunas para ecrãs largos | ✅ concluída |
 
-**MVP completo.** Todas as 17 tasks concluídas, 140 testes.
+**MVP completo.** Todas as 17 tasks originais concluídas; TASK-018/021
+são melhorias pós-MVP, 219 testes.
 
 ## Validação com LLM real (Ollama)
 
@@ -187,3 +210,22 @@ OCR: `rapidocr-onnxruntime` (ONNX, sem binário externo). Fallback para
 
 O modelo é trocável na interface (seletor no cabeçalho). `LLM_MODELS_ALLOWED`
 no `.env` limita a lista oferecida.
+
+### Trocar de fornecedor LLM pela UI (TASK-018, TASK-020)
+
+O cabeçalho também tem um seletor de **fornecedor**: OpenRouter, Claude
+via OpenRouter (modelos Anthropic no formato compatível OpenAI que a
+OpenRouter já expõe — a API nativa da Anthropic usa outro formato de
+resposta e não é suportada diretamente), OpenAI, Ollama local, Ollama no
+Docker host, ou "Outro" com URL personalizado. Mostra um campo de API
+key quando o fornecedor exige uma. Ao clicar "Aplicar", o backend:
+
+1. troca `base_url`/`api_key`/`model` do `HttpLLMClient` em memória
+   (nunca grava no `.env` nem regista a chave em log);
+2. valida com `llm.health()` antes de confirmar;
+3. devolve erro se o fornecedor ficar inacessível (a troca já aconteceu
+   no cliente — repetir a seleção para voltar ao anterior).
+
+Reiniciar o processo volta sempre aos valores do `.env`. Útil para testar
+rapidamente um fornecedor diferente sem editar ficheiros nem reiniciar o
+container. Endpoints: `GET /api/llm/providers`, `POST /api/llm/provider`.

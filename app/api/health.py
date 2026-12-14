@@ -12,6 +12,7 @@ from app.config import Settings, get_settings
 from app.dependencies import get_camera, get_llm_client
 from app.llm.base import LLMClient
 from app.llm.http_client import HttpLLMClient
+from app.llm.providers import PROVIDER_PRESETS, get_preset
 
 router = APIRouter(tags=["health"])
 
@@ -114,3 +115,62 @@ async def llm_select(
 
     llm.set_model(name)
     return {"active": name}
+
+
+@router.get("/api/llm/providers")
+async def llm_providers(llm: LLMClient = Depends(get_llm_client)) -> dict:
+    """Presets de fornecedores que a UI pode oferecer (TASK-018)."""
+    active_base_url = llm.base_url if isinstance(llm, HttpLLMClient) else ""
+    return {
+        "active_base_url": active_base_url,
+        "presets": [p.model_dump() for p in PROVIDER_PRESETS],
+    }
+
+
+class SelectProviderBody(BaseModel):
+    provider: str
+    api_key: str = ""
+    base_url: str = ""
+    """Só usado quando `provider == 'custom'`."""
+    model: str = ""
+
+
+@router.post("/api/llm/provider")
+async def llm_select_provider(
+    body: SelectProviderBody,
+    llm: LLMClient = Depends(get_llm_client),
+) -> dict:
+    """Troca fornecedor (URL + chave) em runtime, sem tocar no `.env`.
+
+    A chave nunca é persistida nem logada — fica só em memória do processo
+    (ver `HttpLLMClient.set_provider`)."""
+    if not isinstance(llm, HttpLLMClient):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="o cliente LLM atual não suporta troca de fornecedor",
+        )
+
+    preset = get_preset(body.provider)
+    if preset is None:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="fornecedor desconhecido")
+
+    base_url = body.base_url.strip() if preset.id == "custom" else preset.base_url
+    if not base_url:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="base_url vazio")
+    if preset.requires_key and not body.api_key.strip():
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=f"fornecedor '{preset.label}' exige API key",
+        )
+
+    model = body.model.strip() or preset.default_model or None
+    llm.set_provider(base_url=base_url, api_key=body.api_key.strip(), model=model)
+
+    reachable = await llm.health()
+    if not reachable:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail="fornecedor configurado mas inacessível",
+        )
+
+    return {"active_base_url": llm.base_url, "active_model": llm.model}

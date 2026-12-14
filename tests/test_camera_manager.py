@@ -14,9 +14,12 @@ class _FakeSource:
         self.closed = False
 
     def open(self):
-        pass
+        if not self._available:
+            raise CameraError("fake source indisponível")
 
     def capture(self):
+        if not self._available:
+            raise CameraError("fake source indisponível")
         return np.zeros((4, 4, 3), dtype=np.uint8)
 
     def close(self):
@@ -88,6 +91,84 @@ def test_capture_marks_available_without_probing(monkeypatch):
     # logo a seguir, is_available não volta a sondar
     m._active.open = lambda: (_ for _ in ()).throw(AssertionError("não devia sondar"))
     assert m.is_available() is True
+
+
+# -- auto-descoberta ao falhar (TASK-019) ------------------------------
+# A descoberta corre numa thread em segundo plano (nunca bloqueia
+# is_available()/`/health`) — os testes esperam essa thread terminar
+# através de `_rediscovery_running` antes de verificar o resultado.
+def _wait_rediscovery(m, timeout=2.0):
+    import time as _time
+
+    deadline = _time.monotonic() + timeout
+    while m._rediscovery_running and _time.monotonic() < deadline:
+        _time.sleep(0.01)
+
+
+def test_rediscovery_skipped_for_non_rtsp_cameras(monkeypatch):
+    """USB/file não têm IP — não faz sentido tentar redescoberta."""
+    m = _mgr(monkeypatch, initial_available=False)
+    calls = {"n": 0}
+    monkeypatch.setattr(
+        "app.camera.manager.rediscover_url", lambda url: calls.__setitem__("n", calls["n"] + 1)
+    )
+    m._avail_ts = 0.0
+    m.is_available()
+    _wait_rediscovery(m)
+    assert calls["n"] == 0
+
+
+def test_rediscovery_switches_camera_on_success(monkeypatch):
+    m = _mgr(monkeypatch, initial_available=False)
+    m._desc = {"type": "rtsp", "target": "rtsp://admin:888888@192.168.1.106:554/s"}
+    m._active = _FakeSource(available=False)
+
+    new_source = _FakeSource(available=True)
+    monkeypatch.setattr("app.camera.manager._build", lambda k, t, s: new_source)
+    monkeypatch.setattr(
+        "app.camera.manager.rediscover_url",
+        lambda url: "rtsp://admin:888888@192.168.1.42:554/s",
+    )
+
+    m._avail_ts = 0.0
+    m.is_available()
+    _wait_rediscovery(m)
+    assert m._active is new_source
+    assert m._desc["target"] == "rtsp://admin:888888@192.168.1.42:554/s"
+
+
+def test_rediscovery_respects_cooldown(monkeypatch):
+    m = _mgr(monkeypatch, initial_available=False)
+    m._desc = {"type": "rtsp", "target": "rtsp://a:b@192.168.1.106:554/s"}
+
+    calls = {"n": 0}
+
+    def fake_rediscover(url):
+        calls["n"] += 1
+        return None
+
+    monkeypatch.setattr("app.camera.manager.rediscover_url", fake_rediscover)
+
+    m._avail_ts = 0.0
+    m.is_available()
+    _wait_rediscovery(m)
+    m._avail_ts = 0.0
+    m.is_available()
+    _wait_rediscovery(m)
+    assert calls["n"] == 1  # a 2ª chamada ficou dentro do cooldown
+
+
+def test_rediscovery_noop_when_nothing_found(monkeypatch):
+    m = _mgr(monkeypatch, initial_available=False)
+    m._desc = {"type": "rtsp", "target": "rtsp://a:b@192.168.1.106:554/s"}
+    old = m._active
+
+    monkeypatch.setattr("app.camera.manager.rediscover_url", lambda url: None)
+
+    m._avail_ts = 0.0
+    m.is_available()
+    _wait_rediscovery(m)
+    assert m._active is old
 
 
 def test_list_devices_uses_names_when_available(monkeypatch):

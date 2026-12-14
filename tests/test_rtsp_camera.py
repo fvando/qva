@@ -5,7 +5,7 @@ import pytest
 
 from app.camera.base import CameraError
 from app.camera.factory import build_camera
-from app.camera.rtsp import HTTPIPCamera, RTSPCamera, _redact
+from app.camera.rtsp import HTTPIPCamera, RTSPCamera, redact_url
 from app.config import CameraType, Settings
 
 
@@ -84,8 +84,8 @@ def test_is_available_true_and_false(monkeypatch):
 
 
 def test_redact_hides_credentials():
-    assert _redact("rtsp://user:pass@10.0.0.1:554/s") == "rtsp://***@10.0.0.1:554/s"
-    assert _redact("rtsp://10.0.0.1/s") == "rtsp://10.0.0.1/s"
+    assert redact_url("rtsp://user:pass@10.0.0.1:554/s") == "rtsp://***@10.0.0.1:554/s"
+    assert redact_url("rtsp://10.0.0.1/s") == "rtsp://10.0.0.1/s"
 
 
 def test_factory_builds_rtsp_and_http():

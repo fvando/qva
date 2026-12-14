@@ -79,6 +79,146 @@ def test_select_endpoint_with_real_http_client(monkeypatch):
     assert c.get("/api/llm/status").json()["model"] == "llama3.2:3b"
 
 
+# -- fornecedor LLM (TASK-018) ----------------------------------------
+def test_set_provider_changes_base_url_and_key():
+    llm = HttpLLMClient(Settings(_env_file=None, llm_base_url="http://a:1", llm_api_key="old"))
+    assert llm.base_url == "http://a:1"
+    llm.set_provider(base_url="http://b:2/", api_key="new", model="m2")
+    assert llm.base_url == "http://b:2"
+    assert llm.model == "m2"
+    assert llm._headers()["Authorization"] == "Bearer new"
+
+
+def test_set_provider_without_model_keeps_active_model():
+    llm = HttpLLMClient(Settings(_env_file=None, llm_model="a"))
+    llm.set_provider(base_url="http://b:2", api_key="")
+    assert llm.model == "a"
+
+
+def test_providers_endpoint_lists_presets(client):
+    r = client.get("/api/llm/providers")
+    assert r.status_code == 200
+    body = r.json()
+    ids = {p["id"] for p in body["presets"]}
+    assert {
+        "openrouter",
+        "claude_openrouter",
+        "openai",
+        "ollama_local",
+        "ollama_docker",
+        "custom",
+    } <= ids
+
+
+def test_claude_and_openai_presets_have_default_models():
+    from app.llm.providers import get_preset
+
+    claude = get_preset("claude_openrouter")
+    assert claude is not None and claude.default_model.startswith("anthropic/claude")
+    assert claude.base_url == "https://openrouter.ai/api"  # mesmo endpoint, compatível OpenAI
+
+    openai = get_preset("openai")
+    assert openai is not None and openai.default_model
+    assert openai.base_url == "https://api.openai.com"
+
+
+def test_provider_endpoint_rejects_non_http_client(client):
+    r = client.post("/api/llm/provider", json={"provider": "ollama_local"})
+    assert r.status_code == 400
+
+
+def test_provider_endpoint_rejects_unknown_provider():
+    from fastapi.testclient import TestClient
+
+    from app.dependencies import get_camera, get_camera_manager, get_llm_client
+    from app.main import create_app
+    from app.config import get_settings
+    from tests.conftest import FakeCameraManager, TEST_SETTINGS
+
+    llm = _client_with_tags(["a"])
+    cam = FakeCameraManager()
+    app = create_app()
+    app.dependency_overrides[get_llm_client] = lambda: llm
+    app.dependency_overrides[get_camera] = lambda: cam
+    app.dependency_overrides[get_camera_manager] = lambda: cam
+    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    c = TestClient(app)
+
+    assert c.post("/api/llm/provider", json={"provider": "nope"}).status_code == 400
+
+
+def test_provider_endpoint_requires_key_when_preset_demands_it():
+    from fastapi.testclient import TestClient
+
+    from app.dependencies import get_camera, get_camera_manager, get_llm_client
+    from app.main import create_app
+    from app.config import get_settings
+    from tests.conftest import FakeCameraManager, TEST_SETTINGS
+
+    llm = _client_with_tags(["a"])
+    cam = FakeCameraManager()
+    app = create_app()
+    app.dependency_overrides[get_llm_client] = lambda: llm
+    app.dependency_overrides[get_camera] = lambda: cam
+    app.dependency_overrides[get_camera_manager] = lambda: cam
+    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    c = TestClient(app)
+
+    r = c.post("/api/llm/provider", json={"provider": "openrouter", "api_key": ""})
+    assert r.status_code == 400
+    assert "API key" in r.json()["detail"]
+
+
+def test_provider_endpoint_switches_and_validates_health(monkeypatch):
+    from fastapi.testclient import TestClient
+
+    from app.dependencies import get_camera, get_camera_manager, get_llm_client
+    from app.main import create_app
+    from app.config import get_settings
+    from tests.conftest import FakeCameraManager, TEST_SETTINGS
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json={"data": []})
+
+    llm = HttpLLMClient(
+        Settings(_env_file=None, llm_model="a"),
+        client=httpx.AsyncClient(transport=httpx.MockTransport(handler)),
+    )
+    cam = FakeCameraManager()
+    app = create_app()
+    app.dependency_overrides[get_llm_client] = lambda: llm
+    app.dependency_overrides[get_camera] = lambda: cam
+    app.dependency_overrides[get_camera_manager] = lambda: cam
+    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    c = TestClient(app)
+
+    r = c.post("/api/llm/provider", json={"provider": "ollama_local"})
+    assert r.status_code == 200
+    assert llm.base_url == "http://localhost:11434"
+
+
+def test_provider_endpoint_custom_requires_base_url():
+    from fastapi.testclient import TestClient
+
+    from app.dependencies import get_camera, get_camera_manager, get_llm_client
+    from app.main import create_app
+    from app.config import get_settings
+    from tests.conftest import FakeCameraManager, TEST_SETTINGS
+
+    llm = _client_with_tags(["a"])
+    cam = FakeCameraManager()
+    app = create_app()
+    app.dependency_overrides[get_llm_client] = lambda: llm
+    app.dependency_overrides[get_camera] = lambda: cam
+    app.dependency_overrides[get_camera_manager] = lambda: cam
+    app.dependency_overrides[get_settings] = lambda: TEST_SETTINGS
+    c = TestClient(app)
+
+    r = c.post("/api/llm/provider", json={"provider": "custom", "base_url": ""})
+    assert r.status_code == 400
+    assert "base_url" in r.json()["detail"]
+
+
 def test_allowlist_parsing():
     from app.api.health import _allowed_models
 

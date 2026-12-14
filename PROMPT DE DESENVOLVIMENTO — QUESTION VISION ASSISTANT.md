@@ -981,6 +981,49 @@ Adicionar captura automática opcional.
 ### TASK-017
 Adicionar RTSPCamera.
 
+### TASK-018
+Seletor de fornecedor LLM na UI: presets conhecidos (OpenRouter, Ollama
+local, Ollama no Docker host, "Outro") com indicação de pago/gratuito,
+troca de `base_url`/API key em runtime via `POST /api/llm/provider`
+(nunca persiste a chave em disco nem a regista em log — só em memória do
+processo, tal como a troca de modelo em `POST /api/llm/select`).
+
+### TASK-019
+Resiliência da câmera RTSP a mudança de IP (DHCP): quando
+`CameraManager.is_available()` deteta falha repetida numa câmera
+`rtsp`/`http`, tenta auto-descoberta na sub-rede /24 do IP configurado
+(`app/camera/discovery.py`, varredura de porta com `ThreadPoolExecutor`).
+Corre numa thread em segundo plano (nunca bloqueia `/health` nem quem
+chamou `is_available()`), com cooldown de 120s entre tentativas — no
+máximo 1 varredura a cada 2 minutos, e só enquanto a câmera estiver
+mesmo indisponível; zero custo enquanto ela responde normalmente. Só
+troca a câmera ativa se a nova URL candidata realmente abrir e capturar
+um frame (`CameraManager.select()` já valida isto) — nunca assume que a
+porta aberta é a mesma câmera.
+
+### TASK-020
+Presets de fornecedor LLM adicionais: OpenAI (`api.openai.com`, nativamente
+compatível com o formato de chat-completions que o `HttpLLMClient` já usa)
+e "Claude via OpenRouter" (mesma `base_url` do preset OpenRouter, só muda o
+`default_model` sugerido para `anthropic/claude-sonnet-4.5`). A API nativa
+da Anthropic (`/v1/messages`) usa um formato de resposta diferente e não é
+suportada diretamente — Claude fica disponível só através do OpenRouter,
+que já expõe os modelos Claude no formato compatível. `LLMProviderPreset`
+ganhou o campo `default_model`, usado pelo backend quando a UI não envia
+um modelo explícito ao trocar de fornecedor.
+
+### TASK-021
+Layout responsivo em ecrãs largos: a partir de `560px` (telemóvel em
+landscape, tablet, desktop), `<main>` passa a grid de 2 colunas —
+preview/captura à esquerda (`#capture-col`), resultados à direita
+(`#results`) — para aproveitar o espaço horizontal. Abaixo desse
+breakpoint (telemóvel em portrait, tipicamente 360–480px, o uso principal
+do projeto) o layout continua em coluna única, inalterado. O breakpoint
+usa `px`, não `rem`, para não depender do `font-size` da raiz (que o
+Safari pode ajustar). Os comandos do cabeçalho (fornecedor/modelo) ficam
+num `<details>` colapsável para ganhar espaço vertical em qualquer
+tamanho de ecrã.
+
 Para cada tarefa:
 
 1. informar os arquivos criados ou alterados;

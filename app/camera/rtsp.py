@@ -43,11 +43,11 @@ class RTSPCamera(CameraSource):
         cap = cv2.VideoCapture(self._url, cv2.CAP_FFMPEG)
         if not cap.isOpened():
             cap.release()
-            raise CameraError(f"Não foi possível abrir o stream: {_redact(self._url)}")
+            raise CameraError(f"Não foi possível abrir o stream: {redact_url(self._url)}")
         # Buffer pequeno = frame mais fresco (nem todos os backends respeitam).
         cap.set(cv2.CAP_PROP_BUFFERSIZE, 1)
         self._cap = cap
-        logger.info("RTSPCamera aberta", extra={"model": _redact(self._url)})
+        logger.info("RTSPCamera aberta", extra={"model": redact_url(self._url)})
 
     def capture(self) -> np.ndarray:
         if self._cap is None or not self._cap.isOpened():
@@ -86,7 +86,7 @@ class HTTPIPCamera(RTSPCamera):
     """Câmera IP via HTTP/MJPEG (`CAMERA_TYPE=http`, `CAMERA_URL=http://...`)."""
 
 
-def _redact(url: str) -> str:
+def redact_url(url: str) -> str:
     """Esconde credenciais embutidas no URL antes de as pôr num log."""
     if "@" in url and "://" in url:
         scheme, rest = url.split("://", 1)
