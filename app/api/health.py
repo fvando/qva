@@ -21,12 +21,18 @@ router = APIRouter(tags=["health"])
 async def health(
     camera: CameraSource = Depends(get_camera),
     llm: LLMClient = Depends(get_llm_client),
+    settings: Settings = Depends(get_settings),
 ) -> dict:
     camera_ok, llm_ok = await asyncio.gather(
         asyncio.to_thread(camera.is_available),
         llm.health(),
     )
-    return {"status": "healthy", "camera": camera_ok, "llm": llm_ok}
+    return {
+        "status": "healthy",
+        "camera": camera_ok,
+        "llm": llm_ok,
+        "auto_capture": settings.auto_capture_enabled,
+    }
 
 
 @router.get("/api/llm/status")

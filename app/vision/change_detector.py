@@ -49,6 +49,33 @@ def _to_gray(frame: np.ndarray) -> np.ndarray:
     return cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
 
 
+DEFAULT_MIN_TEXT_DENSITY = 0.01
+
+
+def has_text_like_content(frame: np.ndarray, min_density: float = DEFAULT_MIN_TEXT_DENSITY) -> bool:
+    """Heurística leve (sem OCR) para rejeitar frames sem texto, como uma mão
+    ou objeto a tapar a câmera: conta contornos pequenos e numerosos, típicos
+    de letras, e verifica se cobrem uma fração mínima da imagem.
+
+    Uma mão/objeto liso produz poucos contornos grandes (baixa densidade); uma
+    página de texto produz muitos contornos pequenos (alta densidade).
+    """
+    gray = _to_gray(frame)
+    edges = cv2.Canny(gray, 60, 150)
+    contours, _ = cv2.findContours(edges, cv2.RETR_LIST, cv2.CHAIN_APPROX_SIMPLE)
+
+    text_like_area = 0
+    frame_area = gray.shape[0] * gray.shape[1]
+    max_component_area = frame_area * 0.02  # maior que isso não é um "traço de letra"
+
+    for c in contours:
+        area = cv2.contourArea(c)
+        if 0 < area <= max_component_area:
+            text_like_area += area
+
+    return (text_like_area / frame_area) >= min_density
+
+
 class ChangeDetector:
     def __init__(self, threshold: float = DEFAULT_THRESHOLD) -> None:
         self._threshold = threshold

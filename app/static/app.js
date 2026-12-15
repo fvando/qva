@@ -40,6 +40,7 @@
         setDot("camera", body.camera === true ? "ok" : body.camera === false ? "down" : "");
       }
       setDot("llm", body.llm === true ? "ok" : body.llm === false ? "down" : "");
+      $("auto-capture-badge").hidden = !body.auto_capture;
     } catch (e) {
       setDot("server", "down");
     }
@@ -337,13 +338,25 @@
   };
   var banner = $("state-banner");
   var btn = $("capture");
+  // Atalhos que aparecem logo abaixo da resposta/erro, para não ser preciso
+  // rolar até o topo para capturar a próxima questão — disparam o mesmo
+  // botão principal, que já tem toda a lógica de captura.
+  var captureShortcuts = [$("capture-again"), $("capture-again-error")].filter(Boolean);
+  captureShortcuts.forEach(function (b) {
+    b.addEventListener("click", function () { btn.click(); });
+  });
 
   function setState(state) {
     banner.dataset.state = state;
     banner.textContent = STATE_LABEL[state] || state;
     var busy = ["capturing", "processing_image", "extracting_question", "solving"].indexOf(state) !== -1;
+    var label = busy ? "A processar…" : "Capturar nova questão";
     btn.disabled = busy;
-    btn.textContent = busy ? "A processar…" : "Capturar nova questão";
+    btn.textContent = label;
+    captureShortcuts.forEach(function (b) {
+      b.disabled = busy;
+      b.textContent = label;
+    });
   }
 
   function hide(id) { $(id).hidden = true; }
@@ -352,6 +365,31 @@
     var placeholder = $("results-placeholder");
     if (placeholder) placeholder.hidden = true;
   }
+
+  // -- Preferências de exibição (questão / explicação) ------------------
+  // Guardadas no navegador: ficam como o utilizador configurou entre
+  // capturas e recargas da página, sem precisar repetir a cada resposta.
+  var showQuestionChk = $("show-question");
+  var showExplanationChk = $("show-explanation");
+
+  function loadDisplayPrefs() {
+    showQuestionChk.checked = localStorage.getItem("qva.showQuestion") !== "0";
+    showExplanationChk.checked = localStorage.getItem("qva.showExplanation") !== "0";
+  }
+  function applyDisplayPrefs() {
+    $("question-card").classList.toggle("display-off", !showQuestionChk.checked);
+    $("explanation-block").hidden = !showExplanationChk.checked;
+  }
+  loadDisplayPrefs();
+  applyDisplayPrefs();
+  showQuestionChk.addEventListener("change", function () {
+    localStorage.setItem("qva.showQuestion", showQuestionChk.checked ? "1" : "0");
+    applyDisplayPrefs();
+  });
+  showExplanationChk.addEventListener("change", function () {
+    localStorage.setItem("qva.showExplanation", showExplanationChk.checked ? "1" : "0");
+    applyDisplayPrefs();
+  });
 
   function renderQuestion(q) {
     if (!q) return;
@@ -368,10 +406,20 @@
       ul.appendChild(li);
     });
     show("question-card");
+    applyDisplayPrefs();
+  }
+
+  function truncate(text, max) {
+    if (!text) return "";
+    return text.length > max ? text.slice(0, max).trim() + "…" : text;
   }
 
   function renderAnswer(r, timing) {
     if (!r) return;
+    // Trecho da questão sempre visível junto à resposta, mesmo com
+    // "Mostrar questão" desligado — evita confundir qual pergunta é essa,
+    // especialmente com captura automática ligada.
+    $("answer-question-excerpt").textContent = truncate($("question-text").textContent, 120);
     var letter = r.answer || "";
     var text = r.answer_text ? " " + r.answer_text : "";
     $("answer-line").textContent = letter ? letter + ")" + text : text.trim() || "—";
@@ -381,6 +429,9 @@
     if (window.renderMarkdown) expEl.innerHTML = window.renderMarkdown(r.explanation || "");
     else expEl.textContent = r.explanation || "";
     $("ambiguous").hidden = !r.ambiguous;
+    // Resposta ambígua: mostra a explicação mesmo que a preferência seja
+    // escondê-la — é justamente quando mais se precisa dela.
+    $("explanation-block").hidden = !showExplanationChk.checked && !r.ambiguous;
     if (timing) {
       $("timing").textContent = "Total: " + Math.round(timing.total_ms) + " ms " +
         "(LLM " + Math.round(timing.llm_ms) + " ms)";

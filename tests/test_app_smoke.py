@@ -8,6 +8,7 @@ def test_health(client):
     assert body["status"] == "healthy"
     assert body["camera"] is True  # FakeCamera disponível
     assert body["llm"] is True  # FakeLLM alcançável
+    assert body["auto_capture"] is False  # desligado por omissão (TEST_SETTINGS)
 
 
 def test_health_reports_camera_down(client, fake_camera):

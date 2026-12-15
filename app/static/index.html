@@ -21,6 +21,7 @@
         <span class="chip"><span class="dot" data-service="camera"></span> Câmera</span>
         <span class="chip"><span class="dot" data-service="llm"></span> LLM</span>
         <span class="chip"><span class="dot" data-service="server"></span> Servidor</span>
+        <span id="auto-capture-badge" class="badge" data-kind="auto" hidden>Captura automática</span>
       </div>
       <details id="commands">
         <summary>Comandos (fornecedor / modelo)</summary>
@@ -36,6 +37,14 @@
           <span id="llm-badge" class="badge" hidden></span>
         </div>
         <p id="provider-msg" class="camera-msg"></p>
+        <div class="display-toggles">
+          <label class="switch">
+            <input type="checkbox" id="show-question" checked /> Mostrar questão
+          </label>
+          <label class="switch">
+            <input type="checkbox" id="show-explanation" checked /> Mostrar explicação
+          </label>
+        </div>
       </details>
     </header>
 
@@ -109,17 +118,22 @@
             <h2>Resposta sugerida</h2>
             <span id="confidence" class="confidence"></span>
           </div>
+          <p id="answer-question-excerpt" class="question-excerpt"></p>
           <p id="answer-line" class="answer-line"></p>
           <div id="ambiguous" class="warn" hidden>⚠️ Resposta ambígua — ver explicação.</div>
-          <h3>Explicação</h3>
-          <p id="explanation"></p>
+          <div id="explanation-block">
+            <h3>Explicação</h3>
+            <p id="explanation"></p>
+          </div>
           <p id="timing" class="timing"></p>
           <button id="resend" class="ghost" type="button">Reenviar aos dispositivos de consulta</button>
+          <button id="capture-again" class="primary">Capturar nova questão</button>
         </section>
 
         <section class="card error" id="error-card" hidden>
           <h2>Erro</h2>
           <p id="error-text"></p>
+          <button id="capture-again-error" class="primary">Capturar nova questão</button>
         </section>
       </div>
     </main>

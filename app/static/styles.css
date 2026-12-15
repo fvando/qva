@@ -148,6 +148,10 @@ h3 {
   border-color: var(--primary);
   color: var(--primary);
 }
+.badge[data-kind="auto"] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
 
 /* -- Cartões --------------------------------------------------------- */
 main {
@@ -263,6 +267,25 @@ button.ghost:disabled { opacity: 0.4; cursor: default; }
   font-size: 0.9rem;
   font-weight: 600;
 }
+
+.display-toggles {
+  display: flex;
+  gap: 1rem;
+  flex-wrap: wrap;
+  margin-top: 0.5rem;
+}
+
+#question-card.display-off {
+  display: none;
+}
+
+.question-excerpt {
+  color: var(--muted);
+  font-size: 0.85rem;
+  font-style: italic;
+  margin: 0 0 0.5rem;
+}
+
 #multipage .hint {
   color: var(--muted);
   font-size: 0.8rem;

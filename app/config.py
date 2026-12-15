@@ -100,6 +100,11 @@ class Settings(BaseSettings):
     auto_capture_enabled: bool = False
     change_threshold: float = 0.25
     stabilization_ms: int = 800
+    auto_capture_cooldown_s: float = 3.0
+    """Pausa depois de cada resposta antes do loop voltar a monitorar
+    mudanças — evita disparar de novo cedo demais (ex. ao recompor a
+    câmera, virar página) e dá tempo de preparar a próxima questão com
+    calma. 0 = sem pausa (comportamento antigo)."""
 
     # -- Privacidade / histórico ----------------------------------------
     store_images: bool = False

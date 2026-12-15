@@ -3,7 +3,7 @@
 import cv2
 import numpy as np
 
-from app.vision.change_detector import ChangeDetector, _dhash, _hash_distance
+from app.vision.change_detector import ChangeDetector, _dhash, _hash_distance, has_text_like_content
 
 
 def _scene(seed: int, text: str = "") -> np.ndarray:
@@ -71,3 +71,24 @@ def test_accepts_grayscale_input():
     gray = cv2.cvtColor(_scene(5), cv2.COLOR_BGR2GRAY)
     d.register(gray)
     assert d.is_new_question(gray) is False
+
+
+def test_text_like_content_detects_lines_of_text():
+    img = np.full((300, 400, 3), 240, dtype=np.uint8)
+    for line in range(6):
+        y = 40 + line * 30
+        for word in range(8):
+            x = 20 + word * 45
+            cv2.putText(img, "ab", (x, y), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (0, 0, 0), 1)
+    assert has_text_like_content(img) is True
+
+
+def test_text_like_content_rejects_blank_hand():
+    hand = np.full((300, 400, 3), 180, dtype=np.uint8)
+    assert has_text_like_content(hand) is False
+
+
+def test_text_like_content_rejects_few_large_blocks():
+    img = np.full((300, 400, 3), 240, dtype=np.uint8)
+    cv2.rectangle(img, (50, 50), (350, 250), (20, 20, 20), -1)
+    assert has_text_like_content(img) is False

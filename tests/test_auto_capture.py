@@ -35,13 +35,26 @@ class RecordingPipeline:
 
 
 def _scene(seed: int) -> np.ndarray:
+    """Cena sintética com texto real (linhas de palavras), parecida com uma
+    página — passa no filtro `has_text_like_content`. Blocos de cor (como
+    nas versões anteriores) marcam a posição para garantir boa distância de
+    hash/histograma entre seeds diferentes; o texto por cima garante
+    densidade de bordas suficiente para não ser confundido com uma mão."""
     rng = np.random.default_rng(seed)
     img = np.full((200, 300, 3), 240, dtype=np.uint8)
     for _ in range(25):
         x, y = int(rng.integers(0, 250)), int(rng.integers(0, 150))
         c = tuple(int(v) for v in rng.integers(0, 200, 3))
         cv2.rectangle(img, (x, y), (x + 40, y + 40), c, -1)
+    for line in range(5):
+        y = 20 + line * 35
+        cv2.putText(img, "texto da questao", (5, y), cv2.FONT_HERSHEY_SIMPLEX, 0.5, (20, 20, 20), 1)
     return img
+
+
+def _blank_hand() -> np.ndarray:
+    """Cena lisa, sem traços — simula uma mão/objeto a tapar a câmera."""
+    return np.full((200, 300, 3), 180, dtype=np.uint8)
 
 
 def _settings(**over) -> Settings:
@@ -50,6 +63,7 @@ def _settings(**over) -> Settings:
         auto_capture_enabled=True,
         change_threshold=0.25,
         stabilization_ms=400,
+        auto_capture_cooldown_s=0,  # testes não esperam o cooldown por omissão
     )
     base.update(over)
     return Settings(**base)
@@ -116,6 +130,69 @@ async def test_no_trigger_when_scene_static():
     loop.start()
 
 
+    await asyncio.sleep(0.3)
+    await loop.stop()
+
+    assert pipeline.calls == []
+
+
+async def test_cooldown_delays_next_trigger():
+    """Depois de disparar, o loop não deve voltar a monitorar mudanças
+    antes de AUTO_CAPTURE_COOLDOWN_S — evita re-disparar cedo demais."""
+    a, b, c = _scene(1), _scene(2), _scene(3)
+    # 'a' referência -> muda para 'b' (estabiliza) -> muda para 'c' logo a seguir
+    camera = ScriptedCamera([a, b, b, b, b, c, c, c, c, c, c, c, c, c, c])
+    detector = ChangeDetector(threshold=0.25)
+    detector.register(a)
+    pipeline = RecordingPipeline()
+
+    loop = AutoCaptureLoop(
+        settings=_settings(stabilization_ms=20, auto_capture_cooldown_s=0.3),
+        camera=camera,
+        detector=detector,
+        pipeline=pipeline,
+        registry=CaptureRegistry(),
+        poll_interval_s=0.01,
+    )
+    loop.start()
+
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if pipeline.calls:
+            break
+    assert len(pipeline.calls) == 1  # disparou para 'b'
+
+    # ainda dentro do cooldown — 'c' não deve disparar um segundo capture
+    await asyncio.sleep(0.15)
+    assert len(pipeline.calls) == 1
+
+    # passado o cooldown, a mudança para 'c' já pode disparar
+    for _ in range(100):
+        await asyncio.sleep(0.01)
+        if len(pipeline.calls) >= 2:
+            break
+    await loop.stop()
+    assert len(pipeline.calls) >= 2
+
+
+async def test_hand_movement_does_not_trigger_capture():
+    """Mudança causada por uma mão/objeto passageiro (sem texto) não deve
+    disparar o pipeline — mesmo que estabilize momentaneamente."""
+    a, hand = _scene(1), _blank_hand()
+    camera = ScriptedCamera([a, hand, hand, hand, hand, hand, hand, hand])
+    detector = ChangeDetector(threshold=0.25)
+    detector.register(a)
+    pipeline = RecordingPipeline()
+
+    loop = AutoCaptureLoop(
+        settings=_settings(stabilization_ms=50),
+        camera=camera,
+        detector=detector,
+        pipeline=pipeline,
+        registry=CaptureRegistry(),
+        poll_interval_s=0.01,
+    )
+    loop.start()
     await asyncio.sleep(0.3)
     await loop.stop()
 

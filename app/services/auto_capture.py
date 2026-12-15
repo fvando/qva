@@ -7,8 +7,11 @@ dispara o pipeline sozinho quando deteta uma questão nova e estável:
     -> ChangeDetector: mudou face à referência?
         não  -> continua
         sim  -> aguarda estabilização (frames seguidos sem mais mudança)
+             -> confirma que há texto na cena (rejeita mão/objeto a tapar)
              -> dispara o pipeline
              -> regista o frame como nova referência (evita re-disparar)
+             -> pausa AUTO_CAPTURE_COOLDOWN_S antes de voltar a monitorar
+                (evita re-disparar cedo demais ao recompor a câmera)
 
 Desligado por omissão. O loop é totalmente independente do endpoint
 `POST /api/capture` (captura manual continua a funcionar em paralelo).
@@ -23,7 +26,7 @@ from app.camera.base import CameraError, CameraSource
 from app.config import Settings
 from app.services.captures import CaptureRegistry
 from app.services.pipeline import QuestionPipeline
-from app.vision.change_detector import ChangeDetector
+from app.vision.change_detector import ChangeDetector, has_text_like_content
 
 logger = logging.getLogger(__name__)
 
@@ -91,8 +94,19 @@ class AutoCaptureLoop:
                 if stable is None:
                     continue  # não estabilizou; espera a próxima mudança
 
+                if not await asyncio.to_thread(has_text_like_content, stable):
+                    # Mudança sem texto (ex. mão/objeto a passar): não regista
+                    # como referência nem dispara — espera a próxima mudança.
+                    logger.info("AUTO_CAPTURE_NO_TEXT_SKIPPED")
+                    continue
+
                 self._detector.register(stable)
                 await self._trigger(stable)
+
+                cooldown_s = self._settings.auto_capture_cooldown_s
+                if cooldown_s > 0:
+                    logger.info("AUTO_CAPTURE_COOLDOWN", extra={"latency_ms": cooldown_s * 1000})
+                    await asyncio.sleep(cooldown_s)
         except asyncio.CancelledError:
             raise
         except Exception:  # noqa: BLE001 - o loop nunca deve morrer por um erro
