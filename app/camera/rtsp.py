@@ -15,6 +15,7 @@ Diferenças práticas face à USB, tratadas aqui:
 from __future__ import annotations
 
 import logging
+import os
 
 import cv2
 import numpy as np
@@ -27,6 +28,18 @@ logger = logging.getLogger(__name__)
 _FLUSH_FRAMES = 4
 # Tentativas de leitura antes de desistir de um frame.
 _READ_ATTEMPTS = 3
+
+# cv2.VideoCapture(..., cv2.CAP_FFMPEG) não tem timeout por omissão: se o
+# host da câmera estiver inacessível (Wi-Fi caiu, bateria acabou), a ligação
+# pode ficar pendurada por minutos. Isso prende o lock do CameraManager e
+# bloqueia qualquer outro pedido que precise da câmera (preview, /health).
+# Estas opções (microsegundos) fazem o FFMPEG desistir rápido.
+_RTSP_TIMEOUT_US = "5000000"  # 5s para abrir a ligação
+_RTSP_READ_TIMEOUT_US = "5000000"  # 5s para ler um frame
+os.environ.setdefault(
+    "OPENCV_FFMPEG_CAPTURE_OPTIONS",
+    f"rtsp_transport;tcp|stimeout;{_RTSP_TIMEOUT_US}|timeout;{_RTSP_READ_TIMEOUT_US}",
+)
 
 
 class RTSPCamera(CameraSource):

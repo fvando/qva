@@ -298,9 +298,9 @@ button.ghost:disabled { opacity: 0.4; cursor: default; }
 
 .question-excerpt {
   color: var(--muted);
-  font-size: 0.85rem;
+  font-size: 0.95rem;
   font-style: italic;
-  margin: 0 0 0.5rem;
+  margin: 0 0 0.3rem;
 }
 
 #multipage .hint {
@@ -324,14 +324,15 @@ button.ghost:disabled { opacity: 0.4; cursor: default; }
 
 /* -- Banner de estado --------------------------------------------- */
 .banner {
-  margin: 0.5rem 0;
-  padding: 0.3rem 0;
-  font-size: 0.85rem;
+  margin: 0.3rem 0;
+  padding: 0.15rem 0;
+  font-size: 0.75rem;
   color: var(--muted);
   background: transparent;
   border: 0;
   border-left: 2px solid var(--border);
-  padding-left: 0.6rem;
+  padding-left: 0.5rem;
+  opacity: 0.8;
 }
 .banner[data-state="capturing"],
 .banner[data-state="processing_image"],
@@ -392,12 +393,12 @@ button.primary:disabled {
 #question-options li b { color: var(--text); }
 
 .answer-line {
-  margin: 0.4rem 0;
+  margin: 0.3rem 0;
   overflow-wrap: anywhere;
 }
 
 .answer-letter {
-  font-size: 3rem;
+  font-size: 4.5rem;
   font-weight: 800;
   line-height: 1;
   color: var(--text);
@@ -405,15 +406,45 @@ button.primary:disabled {
 }
 
 .answer-text {
-  font-size: 1rem;
+  font-size: 1.05rem;
   font-weight: 400;
   color: var(--muted);
 }
 
 .answer-text.answer-text-only {
-  font-size: 1.8rem;
+  font-size: 2.2rem;
   font-weight: 800;
   color: var(--text);
+}
+
+/* -- Indicador de confiança: cor + rótulo curto, não um número frio -- */
+.confidence {
+  display: inline-block;
+  font-size: 0.85rem;
+  font-weight: 700;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  margin: 0.3rem 0 0.1rem;
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.confidence[data-level="alta"] { color: var(--ok); }
+.confidence[data-level="media"] { color: var(--warn); }
+.confidence[data-level="baixa"] { color: var(--down); }
+
+/* -- Ver detalhes: some atrás de um toque, some igual ao resto ----- */
+#answer-details {
+  margin: 0.6rem 0;
+}
+#answer-details summary {
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--muted);
+  padding: 0.3rem 0;
+}
+#answer-details #question-card {
+  border-top: 0;
+  padding-top: 0.3rem;
 }
 
 .warn {

@@ -375,6 +375,16 @@
     localStorage.setItem("qva.previewOpen", previewDetails.open ? "1" : "0");
   });
 
+  // -- Detalhes da resposta: colapsados por omissão ---------------------
+  // Agrupa visualmente texto completo / explicação / reenvio; o que aparece
+  // lá dentro continua controlado pelos checkboxes "Mostrar questão" /
+  // "Mostrar explicação", abaixo.
+  var answerDetails = $("answer-details");
+  answerDetails.open = localStorage.getItem("qva.answerDetailsOpen") === "1";
+  answerDetails.addEventListener("toggle", function () {
+    localStorage.setItem("qva.answerDetailsOpen", answerDetails.open ? "1" : "0");
+  });
+
   // -- Preferências de exibição (questão / explicação) ------------------
   // Guardadas no navegador: ficam como o utilizador configurou entre
   // capturas e recargas da página, sem precisar repetir a cada resposta.
@@ -382,8 +392,8 @@
   var showExplanationChk = $("show-explanation");
 
   function loadDisplayPrefs() {
-    showQuestionChk.checked = localStorage.getItem("qva.showQuestion") !== "0";
-    showExplanationChk.checked = localStorage.getItem("qva.showExplanation") !== "0";
+    showQuestionChk.checked = localStorage.getItem("qva.showQuestion") === "1";
+    showExplanationChk.checked = localStorage.getItem("qva.showExplanation") === "1";
   }
   function applyDisplayPrefs() {
     $("question-card").classList.toggle("display-off", !showQuestionChk.checked);
@@ -435,15 +445,26 @@
     // Sem alternativa (letra): o texto da resposta é que precisa de
     // evidência, não a ausência de letra.
     $("answer-text").classList.toggle("answer-text-only", !letter);
-    $("confidence").textContent =
-      r.confidence != null ? "Confiança: " + Math.round(r.confidence * 100) + "%" : "";
+    // Indicador rápido de confiança: cor + rótulo curto, para decidir em
+    // 1 olhada se vale a pena checar os detalhes, sem precisar ler "87%".
+    var confEl = $("confidence");
+    if (r.confidence != null) {
+      var pct = Math.round(r.confidence * 100);
+      var level = pct >= 75 ? "alta" : pct >= 45 ? "media" : "baixa";
+      confEl.textContent = "Confiança " + level + " (" + pct + "%)";
+      confEl.dataset.level = level;
+      confEl.hidden = false;
+    } else {
+      confEl.hidden = true;
+    }
     var expEl = $("explanation");
     if (window.renderMarkdown) expEl.innerHTML = window.renderMarkdown(r.explanation || "");
     else expEl.textContent = r.explanation || "";
     $("ambiguous").hidden = !r.ambiguous;
     // Resposta ambígua: mostra a explicação mesmo que a preferência seja
-    // escondê-la — é justamente quando mais se precisa dela.
+    // escondê-la, e abre os detalhes — é justamente quando mais se precisa.
     $("explanation-block").hidden = !showExplanationChk.checked && !r.ambiguous;
+    if (r.ambiguous) answerDetails.open = true;
     if (timing) {
       $("timing").textContent = "Total: " + Math.round(timing.total_ms) + " ms " +
         "(LLM " + Math.round(timing.llm_ms) + " ms)";
@@ -653,6 +674,6 @@
     } catch (e) { /* ignora */ }
   })();
 
-  showSnapshot();
+  refreshPreview();
   setState("idle");
 })();
