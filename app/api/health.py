@@ -32,6 +32,7 @@ async def health(
         "camera": camera_ok,
         "llm": llm_ok,
         "auto_capture": settings.auto_capture_enabled,
+        "auto_capture_cooldown_s": settings.auto_capture_cooldown_s,
     }
 
 

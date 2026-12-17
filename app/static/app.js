@@ -31,6 +31,10 @@
     if (el) el.dataset.state = state;
   }
 
+  // Cooldown do auto-capture (segundos) — lido do /health; usado só para
+  // desenhar a contagem regressiva visual depois de cada resposta.
+  var autoCaptureCooldownS = 0;
+
   async function refreshHealth() {
     try {
       var res = await fetch("/health");
@@ -41,6 +45,7 @@
       }
       setDot("llm", body.llm === true ? "ok" : body.llm === false ? "down" : "");
       $("auto-capture-badge").hidden = !body.auto_capture;
+      if (body.auto_capture_cooldown_s != null) autoCaptureCooldownS = body.auto_capture_cooldown_s;
     } catch (e) {
       setDot("server", "down");
     }
@@ -357,6 +362,42 @@
       b.disabled = busy;
       b.textContent = label;
     });
+    if (state === "completed" && !$("auto-capture-badge").hidden) {
+      startCooldownCountdown();
+    } else if (state !== "completed") {
+      stopCooldownCountdown();
+    }
+  }
+
+  // -- Contagem regressiva do cooldown (auto-capture) --------------------
+  // Discreta de propósito: só um número pequeno, neutro, sem cor nem
+  // animação — o telemóvel pode estar sob observação durante o simulado,
+  // e nada aqui pode chamar atenção a quem olha de fora.
+  var cooldownEl = $("cooldown");
+  var cooldownTimer = null;
+
+  function stopCooldownCountdown() {
+    if (cooldownTimer) {
+      clearInterval(cooldownTimer);
+      cooldownTimer = null;
+    }
+    cooldownEl.hidden = true;
+  }
+
+  function startCooldownCountdown() {
+    stopCooldownCountdown();
+    var remaining = Math.ceil(autoCaptureCooldownS);
+    if (!remaining) return;
+    cooldownEl.hidden = false;
+    cooldownEl.textContent = remaining;
+    cooldownTimer = setInterval(function () {
+      remaining -= 1;
+      if (remaining <= 0) {
+        stopCooldownCountdown();
+        return;
+      }
+      cooldownEl.textContent = remaining;
+    }, 1000);
   }
 
   function hide(id) { $(id).hidden = true; }
@@ -461,10 +502,10 @@
     if (window.renderMarkdown) expEl.innerHTML = window.renderMarkdown(r.explanation || "");
     else expEl.textContent = r.explanation || "";
     $("ambiguous").hidden = !r.ambiguous;
-    // Resposta ambígua: mostra a explicação mesmo que a preferência seja
-    // escondê-la, e abre os detalhes — é justamente quando mais se precisa.
-    $("explanation-block").hidden = !showExplanationChk.checked && !r.ambiguous;
-    if (r.ambiguous) answerDetails.open = true;
+    // Explicação respeita sempre a preferência do utilizador — mesmo numa
+    // resposta ambígua. Durante uma prova, ela pode simplesmente não ter
+    // tempo/permissão para ler nesse momento.
+    $("explanation-block").hidden = !showExplanationChk.checked;
     if (timing) {
       $("timing").textContent = "Total: " + Math.round(timing.total_ms) + " ms " +
         "(LLM " + Math.round(timing.llm_ms) + " ms)";

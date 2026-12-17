@@ -7,7 +7,7 @@
  *    Uma resposta de questão em cache seria pior que erro nenhum.
  */
 
-var CACHE = "qva-shell-v22";
+var CACHE = "qva-shell-v25";
 var SHELL = [
   "/",
   "/index.html",

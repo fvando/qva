@@ -344,6 +344,16 @@ button.ghost:disabled { opacity: 0.4; cursor: default; }
 .banner[data-state="completed"] { border-left-color: var(--border); color: var(--muted); }
 .banner[data-state="error"] { border-left-color: var(--down); color: var(--text); }
 
+/* -- Contagem regressiva do cooldown: deliberadamente discreta ------
+   Nada de cor, fundo ou animação — só um número pequeno e neutro. O
+   telemóvel pode estar sob observação durante um simulado. */
+.cooldown {
+  display: inline-block;
+  font-size: 0.72rem;
+  color: var(--muted);
+  margin-left: 0.4rem;
+}
+
 /* -- Botão principal ------------------------------------------- */
 button.primary {
   width: 100%;
@@ -398,11 +408,12 @@ button.primary:disabled {
 }
 
 .answer-letter {
-  font-size: 4.5rem;
-  font-weight: 800;
+  font-size: 6.5rem;
+  font-weight: 900;
   line-height: 1;
   color: var(--text);
   margin-right: 0.5rem;
+  letter-spacing: -0.02em;
 }
 
 .answer-text {
