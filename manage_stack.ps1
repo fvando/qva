@@ -21,10 +21,12 @@ function Wait-ForComposeService {
         [Parameter(Mandatory = $true)]
         [string]$ServiceName,
 
-        [ValidateSet("running", "healthy")]
+    [ValidateSet("running", "healthy")]
         [string]$ExpectedState = "healthy",
 
-        [int]$TimeoutSeconds = 300
+        [int]$TimeoutSeconds = 300,
+
+        [switch]$WarnOnly
     )
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
@@ -54,7 +56,12 @@ function Wait-ForComposeService {
         Start-Sleep -Seconds 2
     }
 
-    throw "Timeout a aguardar $ServiceName ficar $ExpectedState."
+    $msg = "Timeout a aguardar $ServiceName ficar $ExpectedState."
+    if ($WarnOnly) {
+        Write-Host "AVISO: $msg Continuando mesmo assim - verifica 'docker logs $ServiceName' se o problema persistir." -ForegroundColor Yellow
+        return
+    }
+    throw $msg
 }
 
 function Get-ComposeServiceStatus {
@@ -120,7 +127,7 @@ if ($Action -eq "up") {
     docker compose -f $QvaComposeFile @profileArgs up -d --build --remove-orphans
 
     Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "ollama" -ExpectedState "healthy" -TimeoutSeconds 120
-    Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "qva" -ExpectedState "healthy" -TimeoutSeconds 60
+    Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "qva" -ExpectedState "healthy" -TimeoutSeconds 60 -WarnOnly
 
     $tunnelUrl = $null
     $deadline = (Get-Date).AddSeconds(30)
