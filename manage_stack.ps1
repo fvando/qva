@@ -117,7 +117,7 @@ if ($Action -eq "up") {
     $profileArgs = $Profiles | ForEach-Object { "--profile", $_ }
 
     Write-Host "Starting $QvaComposeFile (profiles: $($Profiles -join ', '))..." -ForegroundColor Green
-    docker compose -f $QvaComposeFile @profileArgs up -d --remove-orphans
+    docker compose -f $QvaComposeFile @profileArgs up -d --build --remove-orphans
 
     Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "ollama" -ExpectedState "healthy" -TimeoutSeconds 120
     Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "qva" -ExpectedState "healthy" -TimeoutSeconds 60
