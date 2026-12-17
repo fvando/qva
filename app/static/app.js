@@ -366,6 +366,15 @@
     if (placeholder) placeholder.hidden = true;
   }
 
+  // -- Preview da câmera: colapsado por omissão -------------------------
+  // Foco em mínima interação: a tela mostra só estado + resposta; o
+  // preview fica disponível sob toque para quem precisa mirar a câmera.
+  var previewDetails = $("preview-details");
+  previewDetails.open = localStorage.getItem("qva.previewOpen") === "1";
+  previewDetails.addEventListener("toggle", function () {
+    localStorage.setItem("qva.previewOpen", previewDetails.open ? "1" : "0");
+  });
+
   // -- Preferências de exibição (questão / explicação) ------------------
   // Guardadas no navegador: ficam como o utilizador configurou entre
   // capturas e recargas da página, sem precisar repetir a cada resposta.
@@ -421,8 +430,11 @@
     // especialmente com captura automática ligada.
     $("answer-question-excerpt").textContent = truncate($("question-text").textContent, 120);
     var letter = r.answer || "";
-    var text = r.answer_text ? " " + r.answer_text : "";
-    $("answer-line").textContent = letter ? letter + ")" + text : text.trim() || "—";
+    $("answer-letter").textContent = letter ? letter + ")" : "";
+    $("answer-text").textContent = r.answer_text || (letter ? "" : "—");
+    // Sem alternativa (letra): o texto da resposta é que precisa de
+    // evidência, não a ausência de letra.
+    $("answer-text").classList.toggle("answer-text-only", !letter);
     $("confidence").textContent =
       r.confidence != null ? "Confiança: " + Math.round(r.confidence * 100) + "%" : "";
     var expEl = $("explanation");

@@ -65,7 +65,10 @@ services:
     container_name: qva-tunnel
     restart: unless-stopped
     profiles: ["tunnel"]
-    command: tunnel --no-autoupdate --url http://qva:8080
+    # --protocol http2: QUIC (padrão) depende de UDP, que é instável no
+    # Docker Desktop/WSL2 no Windows — a conexão "regista" nos logs mas o
+    # registo DNS do subdomínio demora demais ou nunca propaga.
+    command: tunnel --no-autoupdate --protocol http2 --url http://qva:8080
     depends_on:
       - qva
 

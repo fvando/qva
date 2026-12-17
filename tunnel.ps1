@@ -82,7 +82,7 @@ function Start-Tunnel {
   Remove-Item $LogFile, $OutFile -ErrorAction SilentlyContinue
 
   $proc = Start-Process -FilePath $CfExe `
-    -ArgumentList "tunnel", "--url", "http://localhost:$Port", "--no-autoupdate" `
+    -ArgumentList "tunnel", "--url", "http://localhost:$Port", "--no-autoupdate", "--protocol", "http2" `
     -RedirectStandardError $LogFile -RedirectStandardOutput $OutFile `
     -PassThru -WindowStyle Hidden
 

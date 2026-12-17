@@ -1,16 +1,17 @@
 ﻿# Daily stack management script — Question Vision Assistant (qva)
 #
-# Sobe/para a stack do qva: o Ollama partilhado (ott-ollama, definido no
-# projeto d:\ott\back) e depois o backend qva-backend (este projeto).
+# Sobe/para a stack do qva: backend qva-backend, Ollama local (profile
+# "ollama") e tunnel cloudflared (profile "tunnel") — tudo definido no
+# docker-compose.yml deste projeto. Ollama deixou de ser partilhado com o
+# projeto d:\ott\back; cada projeto (qva, pi, ...) tem o seu próprio agora.
 param (
     [Parameter(Mandatory = $true)]
-    [ValidateSet("up", "down")]
+    [ValidateSet("up", "down", "status")]
     [string]$Action
 )
 
-$BackDir = "d:\ott\back"
-$OllamaComposeFile = Join-Path $BackDir "docker-compose.ott-ollama.yml"
 $QvaComposeFile = Join-Path $PSScriptRoot "docker-compose.yml"
+$Profiles = @("ollama", "tunnel")
 
 function Wait-ForComposeService {
     param (
@@ -27,7 +28,7 @@ function Wait-ForComposeService {
     )
 
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
-    Write-Host "Aguardando $ServiceName em $ComposeFile ficar $ExpectedState..." -ForegroundColor Yellow
+    Write-Host "Aguardando $ServiceName ficar $ExpectedState..." -ForegroundColor Yellow
 
     while ((Get-Date) -lt $deadline) {
         $containerId = docker compose -f $ComposeFile ps -q $ServiceName 2>$null
@@ -53,74 +54,94 @@ function Wait-ForComposeService {
         Start-Sleep -Seconds 2
     }
 
-    throw "Timeout a aguardar $ServiceName em $ComposeFile ficar $ExpectedState."
+    throw "Timeout a aguardar $ServiceName ficar $ExpectedState."
 }
 
-function Ensure-DockerNetwork {
-    param ([Parameter(Mandatory = $true)][string]$Name)
+function Get-ComposeServiceStatus {
+    param (
+        [Parameter(Mandatory = $true)][string]$ComposeFile,
+        [Parameter(Mandatory = $true)][string]$ServiceName
+    )
 
-    if (-not (docker network ls --filter name=$Name -q)) {
-        Write-Host "Criando rede $Name..." -ForegroundColor Green
-        docker network create $Name | Out-Null
+    $containerId = docker compose -f $ComposeFile ps -q $ServiceName 2>$null
+    if (-not $containerId) {
+        return "nao encontrado"
     }
+
+    $status = docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' $containerId 2>$null
+    if ($LASTEXITCODE -ne 0 -or -not $status) {
+        return "desconhecido"
+    }
+
+    return $status.Trim()
 }
 
-function Start-ComposeFile {
+function Get-TunnelUrl {
     param ([Parameter(Mandatory = $true)][string]$ComposeFile)
 
-    Write-Host "Starting $ComposeFile..." -ForegroundColor Green
-    docker compose -f $ComposeFile up -d --remove-orphans
-}
-
-function Stop-ComposeFile {
-    param ([Parameter(Mandatory = $true)][string]$ComposeFile)
-
-    Write-Host "Stopping $ComposeFile..." -ForegroundColor Yellow
-    docker compose -f $ComposeFile down --remove-orphans 2>$null | Out-Null
-}
-
-# Plano de arranque: primeiro o Ollama partilhado (projeto back), depois o
-# backend qva, que depende dele (LLM_BASE_URL=http://host.docker.internal:11434).
-$composePlan = @(
-    @{
-        File = $OllamaComposeFile
-        Wait = @(
-            @{ Service = "ollama"; State = "healthy"; Timeout = 120 }
-        )
-    },
-    @{
-        File = $QvaComposeFile
-        Wait = @(
-            @{ Service = "qva"; State = "healthy"; Timeout = 60 }
-        )
+    $containerId = docker compose -f $ComposeFile ps -q tunnel 2>$null
+    if (-not $containerId) {
+        return $null
     }
-)
+
+    $logs = docker logs $containerId 2>&1 | Select-String -Pattern "https://[a-z0-9-]+\.trycloudflare\.com" | Select-Object -Last 1
+    if ($logs -and ($logs -match "(https://[a-z0-9-]+\.trycloudflare\.com)")) {
+        return $Matches[1]
+    }
+
+    return $null
+}
+
+if ($Action -eq "status") {
+    $ollamaStatus = Get-ComposeServiceStatus -ComposeFile $QvaComposeFile -ServiceName "ollama"
+    $qvaStatus = Get-ComposeServiceStatus -ComposeFile $QvaComposeFile -ServiceName "qva"
+    $tunnelStatus = Get-ComposeServiceStatus -ComposeFile $QvaComposeFile -ServiceName "tunnel"
+
+    Write-Host "ollama (local, qva):   $ollamaStatus" -ForegroundColor Cyan
+    Write-Host "qva-backend:           $qvaStatus" -ForegroundColor Cyan
+    Write-Host "tunnel (cloudflared):  $tunnelStatus" -ForegroundColor Cyan
+
+    if ($tunnelStatus -ne "nao encontrado") {
+        $tunnelUrl = Get-TunnelUrl -ComposeFile $QvaComposeFile
+        if ($tunnelUrl) {
+            Write-Host "URL publico:           $tunnelUrl" -ForegroundColor Cyan
+        }
+        else {
+            Write-Host "URL publico:           ainda nao disponivel nos logs" -ForegroundColor Yellow
+        }
+    }
+    return
+}
 
 if ($Action -eq "up") {
-    Write-Host "Verificando redes..." -ForegroundColor Cyan
-    Ensure-DockerNetwork -Name "api_network"
+    $profileArgs = $Profiles | ForEach-Object { "--profile", $_ }
 
-    foreach ($phase in $composePlan) {
-        $file = $phase.File
-        Start-ComposeFile -ComposeFile $file
+    Write-Host "Starting $QvaComposeFile (profiles: $($Profiles -join ', '))..." -ForegroundColor Green
+    docker compose -f $QvaComposeFile @profileArgs up -d --remove-orphans
 
-        foreach ($waitSpec in $phase.Wait) {
-            Wait-ForComposeService `
-                -ComposeFile $file `
-                -ServiceName $waitSpec.Service `
-                -ExpectedState $waitSpec.State `
-                -TimeoutSeconds $waitSpec.Timeout
-        }
+    Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "ollama" -ExpectedState "healthy" -TimeoutSeconds 120
+    Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "qva" -ExpectedState "healthy" -TimeoutSeconds 60
+
+    $tunnelUrl = $null
+    $deadline = (Get-Date).AddSeconds(30)
+    while (-not $tunnelUrl -and (Get-Date) -lt $deadline) {
+        $tunnelUrl = Get-TunnelUrl -ComposeFile $QvaComposeFile
+        if (-not $tunnelUrl) { Start-Sleep -Seconds 2 }
     }
 
     Write-Host "Stack do qva no ar." -ForegroundColor Green
+    if ($tunnelUrl) {
+        Write-Host "URL publico (tunnel):  $tunnelUrl" -ForegroundColor Cyan
+    }
+    else {
+        Write-Host "Tunnel ainda sem URL nos logs; roda '.\manage_stack.ps1 status' em instantes." -ForegroundColor Yellow
+    }
 }
 else {
-    Write-Host "Parando stack do qva..." -ForegroundColor Cyan
+    $profileArgs = $Profiles | ForEach-Object { "--profile", $_ }
 
-    for ($i = $composePlan.Count - 1; $i -ge 0; $i--) {
-        Stop-ComposeFile -ComposeFile $composePlan[$i].File
-    }
+    Write-Host "Parando stack do qva..." -ForegroundColor Cyan
+    docker compose -f $QvaComposeFile @profileArgs down --remove-orphans 2>$null | Out-Null
 
     Write-Host "Stack do qva parada." -ForegroundColor Green
 }

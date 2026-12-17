@@ -50,38 +50,41 @@
 
     <main>
       <div id="capture-col">
-      <section class="card" id="preview-card">
-        <div class="card-head">
-          <h2>Preview</h2>
-          <label class="switch">
-            <input type="checkbox" id="live" /> ao vivo
-          </label>
-        </div>
-        <img id="preview-img" alt="preview da câmera" />
-        <video id="browser-video" playsinline autoplay muted hidden></video>
-        <button id="browser-switch" class="ghost" type="button" hidden>
-          Alternar câmera (frente / trás)
-        </button>
-        <div class="camera-picker">
-          <select id="camera-kind" aria-label="Tipo de câmera">
-            <option value="browser">Câmera deste dispositivo</option>
-            <option value="usb">Câmera do servidor (USB / interna)</option>
-            <option value="rtsp">Câmera Wi-Fi (RTSP)</option>
-            <option value="http">Câmera Wi-Fi (HTTP / MJPEG)</option>
-          </select>
-          <select id="camera-usb" aria-label="Dispositivo" hidden></select>
-          <input
-            id="camera-url"
-            type="url"
-            inputmode="url"
-            autocomplete="off"
-            placeholder="rtsp://utilizador:pass@ip:554/stream"
-            hidden
-          />
-          <button id="camera-apply" type="button">Usar câmera</button>
-        </div>
-        <p id="camera-msg" class="camera-msg"></p>
-      </section>
+      <details id="preview-details">
+        <summary>Preview da câmera</summary>
+        <section class="card" id="preview-card">
+          <div class="card-head">
+            <h2>Preview</h2>
+            <label class="switch">
+              <input type="checkbox" id="live" /> ao vivo
+            </label>
+          </div>
+          <img id="preview-img" alt="preview da câmera" />
+          <video id="browser-video" playsinline autoplay muted hidden></video>
+          <button id="browser-switch" class="ghost" type="button" hidden>
+            Alternar câmera (frente / trás)
+          </button>
+          <div class="camera-picker">
+            <select id="camera-kind" aria-label="Tipo de câmera">
+              <option value="browser">Câmera deste dispositivo</option>
+              <option value="usb">Câmera do servidor (USB / interna)</option>
+              <option value="rtsp">Câmera Wi-Fi (RTSP)</option>
+              <option value="http">Câmera Wi-Fi (HTTP / MJPEG)</option>
+            </select>
+            <select id="camera-usb" aria-label="Dispositivo" hidden></select>
+            <input
+              id="camera-url"
+              type="url"
+              inputmode="url"
+              autocomplete="off"
+              placeholder="rtsp://utilizador:pass@ip:554/stream"
+              hidden
+            />
+            <button id="camera-apply" type="button">Usar câmera</button>
+          </div>
+          <p id="camera-msg" class="camera-msg"></p>
+        </section>
+      </details>
 
       <p id="state-banner" class="banner" data-state="idle">Pronto para capturar.</p>
 
@@ -119,7 +122,10 @@
             <span id="confidence" class="confidence"></span>
           </div>
           <p id="answer-question-excerpt" class="question-excerpt"></p>
-          <p id="answer-line" class="answer-line"></p>
+          <p class="answer-line">
+            <span id="answer-letter" class="answer-letter"></span>
+            <span id="answer-text" class="answer-text"></span>
+          </p>
           <div id="ambiguous" class="warn" hidden>⚠️ Resposta ambígua — ver explicação.</div>
           <div id="explanation-block">
             <h3>Explicação</h3>
