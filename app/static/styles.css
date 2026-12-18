@@ -354,6 +354,14 @@ button.ghost:disabled { opacity: 0.4; cursor: default; }
   margin-left: 0.4rem;
 }
 
+/* -- Aviso de camera redescoberta: discreto, sem cor de destaque --- */
+.hint {
+  display: inline-block;
+  font-size: 0.7rem;
+  color: var(--muted);
+  opacity: 0.8;
+}
+
 /* -- Botão principal ------------------------------------------- */
 button.primary {
   width: 100%;

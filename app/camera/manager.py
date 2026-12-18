@@ -58,6 +58,7 @@ class CameraManager(CameraSource):
         self._avail_ts = 0.0
         self._last_rediscovery_ts = 0.0
         self._rediscovery_running = False
+        self._last_rediscovery_success_ts: float | None = None
 
     @property
     def browser_camera(self) -> BrowserCamera:
@@ -131,6 +132,8 @@ class CameraManager(CameraSource):
             logger.info("CAMERA_REDISCOVERY_ATTEMPT", extra={"model": redact_url(new_url)})
             try:
                 self.select(desc["type"], new_url)
+                with self._lock:
+                    self._last_rediscovery_success_ts = time.monotonic()
                 logger.info("CAMERA_REDISCOVERY_SUCCESS", extra={"model": redact_url(new_url)})
             except CameraError:
                 logger.info("CAMERA_REDISCOVERY_FAILED", extra={"model": redact_url(new_url)})
@@ -147,6 +150,16 @@ class CameraManager(CameraSource):
     @property
     def description(self) -> dict:
         return dict(self._desc)
+
+    def seconds_since_rediscovery(self) -> float | None:
+        """Há quanto tempo a auto-descoberta (TASK-019) trocou o IP da
+        câmera com sucesso pela última vez, ou `None` se nunca aconteceu
+        nesta execução do processo — usado para avisar na UI/`/health`
+        quando o IP mudou sozinho, sem precisar de ler logs do Docker."""
+        with self._lock:
+            if self._last_rediscovery_success_ts is None:
+                return None
+            return time.monotonic() - self._last_rediscovery_success_ts
 
     def select(self, kind: str, target: str) -> dict:
         """Troca a câmera ativa. `kind`: usb|file|rtsp|http|browser.

@@ -46,6 +46,10 @@
       setDot("llm", body.llm === true ? "ok" : body.llm === false ? "down" : "");
       $("auto-capture-badge").hidden = !body.auto_capture;
       if (body.auto_capture_cooldown_s != null) autoCaptureCooldownS = body.auto_capture_cooldown_s;
+      // Aviso discreto: a camera mudou de IP sozinha (DHCP) e o backend
+      // encontrou-a de novo pela auto-descoberta — util para confirmar sem
+      // precisar de ir aos logs do Docker.
+      $("camera-rediscovered").hidden = !body.camera_rediscovered_recently;
     } catch (e) {
       setDot("server", "down");
     }

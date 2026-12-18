@@ -27,9 +27,13 @@ async def health(
         asyncio.to_thread(camera.is_available),
         llm.health(),
     )
+    rediscovered_s = None
+    if hasattr(camera, "seconds_since_rediscovery"):
+        rediscovered_s = camera.seconds_since_rediscovery()
     return {
         "status": "healthy",
         "camera": camera_ok,
+        "camera_rediscovered_recently": rediscovered_s is not None and rediscovered_s < 300,
         "llm": llm_ok,
         "auto_capture": settings.auto_capture_enabled,
         "auto_capture_cooldown_s": settings.auto_capture_cooldown_s,
