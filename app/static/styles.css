@@ -416,7 +416,7 @@ button.primary:disabled {
 }
 
 .answer-letter {
-  font-size: 6.5rem;
+  font-size: 8.5rem;
   font-weight: 900;
   line-height: 1;
   color: var(--text);
