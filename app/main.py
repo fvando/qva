@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from app import __version__
-from app.api import camera, capture, health, history, metrics, websocket
+from app.api import camera, capture, health, history, metrics, push, websocket
 from app.config import get_settings
 from app.dependencies import get_auto_capture_loop, get_camera, get_llm_client
 from app.llm.http_client import HttpLLMClient
@@ -71,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(metrics.router)
     app.include_router(history.router)
     app.include_router(websocket.router)
+    app.include_router(push.router)
 
     # App de consulta: URL limpo /answer -> answer.html
     @app.get("/answer", include_in_schema=False)

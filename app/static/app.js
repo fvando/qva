@@ -11,6 +11,56 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
+  // Web Push funciona no iPhone quando o PWA foi adicionado ao ecrã principal.
+  // O utilizador inicia a permissão com um toque explícito.
+  var pushButton = $("push-enable");
+  var pushStatus = $("push-status");
+  function urlBase64ToUint8Array(value) {
+    var pad = "=".repeat((4 - value.length % 4) % 4);
+    var raw = atob((value + pad).replace(/-/g, "+").replace(/_/g, "/"));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; ++i) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+  async function syncPushSubscription(interactive) {
+    if (!pushButton || !("serviceWorker" in navigator) || !("PushManager" in window)) return;
+    try {
+      var cfg = await (await fetch("/api/push/config")).json();
+      if (!cfg.enabled) {
+        pushButton.disabled = true;
+        pushStatus.textContent = "Web Push ainda não configurado no backend.";
+        return;
+      }
+      if (interactive && Notification.permission !== "granted") {
+        var permission = await Notification.requestPermission();
+        if (permission !== "granted") throw new Error("permissão de notificações não concedida");
+      }
+      if (Notification.permission !== "granted") return;
+      var registration = await navigator.serviceWorker.ready;
+      var subscription = await registration.pushManager.getSubscription();
+      if (!subscription) {
+        subscription = await registration.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(cfg.public_key)
+        });
+      }
+      var response = await fetch("/api/push/subscriptions", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ subscription: subscription.toJSON() })
+      });
+      if (!response.ok) throw new Error("backend recusou a subscrição");
+      pushButton.textContent = "Notificações Apple Watch ativas ✓";
+      pushStatus.textContent = "As respostas serão enviadas como notificações.";
+      pushButton.disabled = true;
+    } catch (error) {
+      pushStatus.textContent = error.message || "Não foi possível ativar notificações.";
+    }
+  }
+  if (pushButton) {
+    pushButton.addEventListener("click", function () { syncPushSubscription(true); });
+    syncPushSubscription(false);
+  }
+
   // Elementos usados em vários blocos — declarados cedo para evitar
   // referências a `undefined` por ordem de execução.
   var img = $("preview-img");

@@ -35,6 +35,7 @@ from app.vision.extractor import QuestionExtractionError, QuestionExtractor
 from app.vision.processor import ImageProcessor, ImageQualityError
 from app.llm.solver import QuestionSolveError, QuestionSolver
 from app.websocket_manager import WebSocketManager
+from app.services.web_push import WebPushService
 
 logger = logging.getLogger(__name__)
 
@@ -50,6 +51,7 @@ class QuestionPipeline:
         websocket_manager: WebSocketManager | None = None,
         metrics: MetricsCollector | None = None,
         history: HistoryStore | None = None,
+        web_push: WebPushService | None = None,
     ) -> None:
         self._camera = camera
         self._image_processor = image_processor
@@ -59,6 +61,7 @@ class QuestionPipeline:
         self._ws = websocket_manager
         self._metrics = metrics
         self._history = history
+        self._web_push = web_push
 
     # -- eventos ---------------------------------------------------------
     async def _emit(self, event: str, data: dict | None = None) -> None:
@@ -178,6 +181,14 @@ class QuestionPipeline:
                 "answer_ready",
                 {"capture_id": capture_id, "response": response.model_dump(mode="json")},
             )
+            if self._web_push is not None:
+                try:
+                    await self._web_push.send_answer(response.model_dump(mode="json"))
+                except Exception as exc:  # noqa: BLE001 - push é canal opcional
+                    logger.warning(
+                        "WEB_PUSH_FAILED",
+                        extra={"capture_id": capture_id, "error_type": type(exc).__name__},
+                    )
             return response
 
         except Exception as exc:  # noqa: BLE001 - o pipeline nunca deve rebentar

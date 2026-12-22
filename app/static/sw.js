@@ -7,7 +7,7 @@
  *    Uma resposta de questão em cache seria pior que erro nenhum.
  */
 
-var CACHE = "qva-shell-v29";
+var CACHE = "qva-shell-v30";
 var SHELL = [
   "/",
   "/index.html",
@@ -80,4 +80,28 @@ self.addEventListener("fetch", function (e) {
       })
     );
   }
+});
+
+// A notificação é apresentada pelo iOS e pode ser encaminhada ao Apple Watch.
+self.addEventListener("push", function (e) {
+  var data = {};
+  try { data = e.data ? e.data.json() : {}; } catch (_) {}
+  e.waitUntil(self.registration.showNotification(data.title || "QVA", {
+    body: data.body || "Nova resposta disponível.",
+    icon: "/icon-192.png",
+    badge: "/icon-192.png",
+    tag: "qva-answer",
+    renotify: true,
+    data: { url: "/answer" }
+  }));
+});
+
+self.addEventListener("notificationclick", function (e) {
+  e.notification.close();
+  e.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(function (list) {
+    for (var i = 0; i < list.length; i++) {
+      if ("focus" in list[i]) return list[i].focus();
+    }
+    return clients.openWindow((e.notification.data || {}).url || "/answer");
+  }));
 });

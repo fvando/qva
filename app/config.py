@@ -57,6 +57,15 @@ class Settings(BaseSettings):
     ssl_certfile: str = "certs/qva.crt"
     ssl_keyfile: str = "certs/qva.key"
 
+    # -- Web Push para o PWA (iPhone / notificações encaminhadas ao Watch) --
+    webpush_vapid_public_key: str = ""
+    webpush_vapid_private_key: str = ""
+    webpush_vapid_subject: str = "mailto:qva@example.com"
+
+    @property
+    def webpush_enabled(self) -> bool:
+        return bool(self.webpush_vapid_public_key and self.webpush_vapid_private_key)
+
     # -- Câmera -----------------------------------------------------------
     camera_type: CameraType = CameraType.USB
     camera_device: str = "0"

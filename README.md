@@ -229,3 +229,33 @@ key quando o fornecedor exige uma. Ao clicar "Aplicar", o backend:
 Reiniciar o processo volta sempre aos valores do `.env`. Útil para testar
 rapidamente um fornecedor diferente sem editar ficheiros nem reiniciar o
 container. Endpoints: `GET /api/llm/providers`, `POST /api/llm/provider`.
+
+### Notificações no iPhone e Apple Watch (Web Push)
+
+O backend pode enviar a resposta curta como notificação ao PWA do iPhone. O
+iOS encaminha notificações do PWA para um Apple Watch emparelhado conforme as
+preferências de notificações do utilizador. Não é necessária uma app nativa,
+mas no iPhone o QVA tem de ser adicionado ao ecrã principal, aberto como PWA e
+autorizado a enviar notificações. O site tem de estar em HTTPS (o túnel
+Cloudflare do perfil `tunnel` já fornece HTTPS).
+
+Para ativar:
+
+1. Num diretório temporário fora do repositório, gere um par VAPID com
+   `vapid --gen`; consulte a chave pública para `applicationServerKey` com
+   `vapid --applicationServerKey`.
+2. Defina `WEBPUSH_VAPID_PUBLIC_KEY`, `WEBPUSH_VAPID_PRIVATE_KEY` (caminho para
+   o PEM gerado) e `WEBPUSH_VAPID_SUBJECT` no `.env`. Nunca versione a chave
+   privada.
+3. Recrie o container (`docker compose up -d --build`) e abra o QVA no Safari
+   do iPhone. Adicione-o ao ecrã principal, abra o ícone e toque em
+   **Ativar notificações no Apple Watch**.
+4. Permita notificações no iOS e confirme que as notificações do QVA estão
+   autorizadas a aparecer no Apple Watch.
+
+O backend guarda subscrições apenas em memória; após reiniciar, ao abrir o PWA,
+a subscrição existente no iPhone é novamente registada automaticamente. A
+notificação usa o número inicial do enunciado quando reconhecível; caso
+contrário mostra um identificador curto da captura. Endpoints: `GET
+/api/push/config`, `POST /api/push/subscriptions` e `DELETE
+/api/push/subscriptions`.

@@ -22,6 +22,7 @@ from app.services.metrics import MetricsCollector
 from app.services.auto_capture import AutoCaptureLoop
 from app.services.pages import PageBuffer
 from app.services.pipeline import QuestionPipeline
+from app.services.web_push import WebPushService
 from app.vision.change_detector import ChangeDetector
 from app.vision.extractor import QuestionExtractor
 from app.vision.processor import ImageProcessor
@@ -56,6 +57,11 @@ def get_page_buffer() -> PageBuffer:
 @lru_cache
 def get_websocket_manager() -> WebSocketManager:
     return WebSocketManager()
+
+
+@lru_cache
+def get_web_push_service() -> WebPushService:
+    return WebPushService(get_settings())
 
 
 @lru_cache
@@ -151,6 +157,7 @@ def build_pipeline() -> QuestionPipeline:
         websocket_manager=get_websocket_manager(),
         metrics=get_metrics(),
         history=get_history(),
+        web_push=get_web_push_service(),
     )
 
 
@@ -176,6 +183,7 @@ def get_pipeline(
     ws: WebSocketManager = Depends(get_websocket_manager),
     metrics: MetricsCollector = Depends(get_metrics),
     history: HistoryStore = Depends(get_history),
+    web_push: WebPushService = Depends(get_web_push_service),
 ) -> QuestionPipeline:
     return QuestionPipeline(
         camera=camera,
@@ -186,4 +194,5 @@ def get_pipeline(
         websocket_manager=ws,
         metrics=metrics,
         history=history,
+        web_push=web_push,
     )

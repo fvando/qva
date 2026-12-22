@@ -12,6 +12,7 @@ httpx==0.28.1
 pygrabber==0.2 ; sys_platform == "win32"
 # Gerar certificado self-signed para HTTPS (câmera do browser no telemóvel).
 cryptography==45.0.3
+pywebpush==2.3.0
 
 # OCR para o modo B (LLM_SUPPORTS_VISION=false).
 # RapidOCR: ONNX, CPU, sem binário externo — preferido.
