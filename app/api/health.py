@@ -9,10 +9,11 @@ from pydantic import BaseModel
 
 from app.camera.base import CameraSource
 from app.config import Settings, get_settings
-from app.dependencies import get_camera, get_llm_client
+from app.dependencies import get_auto_capture_loop, get_camera, get_llm_client
 from app.llm.base import LLMClient
 from app.llm.http_client import HttpLLMClient
 from app.llm.providers import PROVIDER_PRESETS, get_preset
+from app.services.auto_capture import AutoCaptureLoop
 
 router = APIRouter(tags=["health"])
 
@@ -22,6 +23,7 @@ async def health(
     camera: CameraSource = Depends(get_camera),
     llm: LLMClient = Depends(get_llm_client),
     settings: Settings = Depends(get_settings),
+    auto_loop: AutoCaptureLoop = Depends(get_auto_capture_loop),
 ) -> dict:
     camera_ok, llm_ok = await asyncio.gather(
         asyncio.to_thread(camera.is_available),
@@ -35,9 +37,26 @@ async def health(
         "camera": camera_ok,
         "camera_rediscovered_recently": rediscovered_s is not None and rediscovered_s < 300,
         "llm": llm_ok,
-        "auto_capture": settings.auto_capture_enabled,
+        "auto_capture": auto_loop.is_running,
         "auto_capture_cooldown_s": settings.auto_capture_cooldown_s,
     }
+
+
+class AutoCaptureToggle(BaseModel):
+    enabled: bool
+
+
+@router.post("/api/auto-capture")
+async def set_auto_capture(
+    body: AutoCaptureToggle,
+    auto_loop: AutoCaptureLoop = Depends(get_auto_capture_loop),
+) -> dict:
+    """Liga/desliga a captura automática em runtime, sem reiniciar o processo."""
+    if body.enabled:
+        auto_loop.start()
+    else:
+        await auto_loop.stop()
+    return {"auto_capture": auto_loop.is_running}
 
 
 @router.get("/api/llm/status")

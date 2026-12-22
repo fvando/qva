@@ -59,7 +59,7 @@ class AutoCaptureLoop:
         return self._running
 
     def start(self) -> None:
-        if self._running or not self._settings.auto_capture_enabled:
+        if self._running:
             return
         self._running = True
         self._task = asyncio.create_task(self._run())

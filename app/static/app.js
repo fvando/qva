@@ -35,6 +35,13 @@
   // desenhar a contagem regressiva visual depois de cada resposta.
   var autoCaptureCooldownS = 0;
 
+  // Enquanto o utilizador acabou de mexer no checkbox (ou o pedido ao
+  // servidor ainda está em curso), o /health periódico não lhe toca —
+  // evita que uma resposta do LLM a chegar entretanto, ou uma leitura
+  // desactualizada por pouco, desmarque o checkbox sem o utilizador ter
+  // feito nada. Ver POST /api/auto-capture.
+  var autoCaptureLocalOverrideUntil = 0;
+
   async function refreshHealth() {
     try {
       var res = await fetch("/health");
@@ -45,6 +52,9 @@
       }
       setDot("llm", body.llm === true ? "ok" : body.llm === false ? "down" : "");
       $("auto-capture-badge").hidden = !body.auto_capture;
+      var autoCaptureToggle = $("auto-capture-toggle");
+      var toggleIsBusy = document.activeElement === autoCaptureToggle || Date.now() < autoCaptureLocalOverrideUntil;
+      if (!toggleIsBusy) autoCaptureToggle.checked = !!body.auto_capture;
       if (body.auto_capture_cooldown_s != null) autoCaptureCooldownS = body.auto_capture_cooldown_s;
       // Aviso discreto: a camera mudou de IP sozinha (DHCP) e o backend
       // encontrou-a de novo pela auto-descoberta — util para confirmar sem
@@ -453,6 +463,30 @@
   showExplanationChk.addEventListener("change", function () {
     localStorage.setItem("qva.showExplanation", showExplanationChk.checked ? "1" : "0");
     applyDisplayPrefs();
+  });
+
+  // -- Captura automática: liga/desliga em runtime, sem reiniciar o backend --
+  var autoCaptureToggleChk = $("auto-capture-toggle");
+  autoCaptureToggleChk.addEventListener("change", async function () {
+    var wanted = autoCaptureToggleChk.checked;
+    autoCaptureToggleChk.disabled = true;
+    // Protege a decisão do utilizador contra o /health periódico (15s) até
+    // a resposta do servidor confirmar o novo estado real.
+    autoCaptureLocalOverrideUntil = Date.now() + 20000;
+    try {
+      var r = await fetch("/api/auto-capture", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ enabled: wanted }),
+      });
+      var body = await r.json();
+      autoCaptureToggleChk.checked = !!body.auto_capture;
+    } catch (e) {
+      autoCaptureToggleChk.checked = !wanted;
+    } finally {
+      autoCaptureToggleChk.disabled = false;
+      autoCaptureLocalOverrideUntil = 0;
+    }
   });
 
   function renderQuestion(q) {

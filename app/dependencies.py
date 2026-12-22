@@ -19,6 +19,7 @@ from app.llm.solver import QuestionSolver
 from app.history import HistoryStore
 from app.services.captures import CaptureRegistry
 from app.services.metrics import MetricsCollector
+from app.services.auto_capture import AutoCaptureLoop
 from app.services.pages import PageBuffer
 from app.services.pipeline import QuestionPipeline
 from app.vision.change_detector import ChangeDetector
@@ -150,6 +151,19 @@ def build_pipeline() -> QuestionPipeline:
         websocket_manager=get_websocket_manager(),
         metrics=get_metrics(),
         history=get_history(),
+    )
+
+
+@lru_cache
+def get_auto_capture_loop() -> AutoCaptureLoop:
+    """Loop de captura automática, único por processo e trocável em runtime
+    (ligar/desligar pela UI) — ver `POST /api/auto-capture`."""
+    return AutoCaptureLoop(
+        settings=get_settings(),
+        camera=get_camera(),
+        detector=get_change_detector(),
+        pipeline=build_pipeline(),
+        registry=get_capture_registry(),
     )
 
 

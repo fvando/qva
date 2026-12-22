@@ -69,7 +69,10 @@ def _settings(**over) -> Settings:
     return Settings(**base)
 
 
-def test_disabled_loop_does_not_start():
+async def test_start_can_be_toggled_regardless_of_initial_setting():
+    """`auto_capture_enabled` só decide se o processo arranca o loop sozinho
+    (ver `main.py`) — a UI deve conseguir ligar/desligar na mesma (TASK-020),
+    por isso `start()`/`stop()` nunca olham para essa flag."""
     loop = AutoCaptureLoop(
         settings=_settings(auto_capture_enabled=False),
         camera=FakeCamera(),
@@ -78,6 +81,8 @@ def test_disabled_loop_does_not_start():
         registry=CaptureRegistry(),
     )
     loop.start()
+    assert loop.is_running is True
+    await loop.stop()
     assert loop.is_running is False
 
 
