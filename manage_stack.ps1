@@ -1,9 +1,8 @@
 ﻿# Daily stack management script — Question Vision Assistant (qva)
 #
-# Sobe/para a stack do qva: backend qva-backend, Ollama local (profile
-# "ollama") e tunnel cloudflared (profile "tunnel") — tudo definido no
-# docker-compose.yml deste projeto. Ollama deixou de ser partilhado com o
-# projeto d:\ott\back; cada projeto (qva, pi, ...) tem o seu próprio agora.
+# Sobe/para a stack do qva: backend qva-backend e tunnel cloudflared.
+# O fornecedor LLM ativo vem do .env; o arranque padrão usa OpenRouter e nao
+# sobe o serviço Ollama local.
 param (
     [Parameter(Mandatory = $true)]
     [ValidateSet("up", "down", "status")]
@@ -11,7 +10,7 @@ param (
 )
 
 $QvaComposeFile = Join-Path $PSScriptRoot "docker-compose.yml"
-$Profiles = @("ollama", "tunnel")
+$Profiles = @("tunnel")
 
 function Wait-ForComposeService {
     param (
@@ -100,11 +99,9 @@ function Get-TunnelUrl {
 }
 
 if ($Action -eq "status") {
-    $ollamaStatus = Get-ComposeServiceStatus -ComposeFile $QvaComposeFile -ServiceName "ollama"
     $qvaStatus = Get-ComposeServiceStatus -ComposeFile $QvaComposeFile -ServiceName "qva"
     $tunnelStatus = Get-ComposeServiceStatus -ComposeFile $QvaComposeFile -ServiceName "tunnel"
 
-    Write-Host "ollama (local, qva):   $ollamaStatus" -ForegroundColor Cyan
     Write-Host "qva-backend:           $qvaStatus" -ForegroundColor Cyan
     Write-Host "tunnel (cloudflared):  $tunnelStatus" -ForegroundColor Cyan
 
@@ -123,10 +120,15 @@ if ($Action -eq "status") {
 if ($Action -eq "up") {
     $profileArgs = $Profiles | ForEach-Object { "--profile", $_ }
 
+    # Remove container Ollama legado caso uma versao anterior tenha subido
+    # esse perfil. O volume de modelos fica preservado para uso futuro.
+    Write-Host "A desligar Ollama local legado, se existir..." -ForegroundColor Cyan
+    docker compose -f $QvaComposeFile --profile ollama stop ollama 2>$null | Out-Null
+    docker compose -f $QvaComposeFile --profile ollama rm -f ollama 2>$null | Out-Null
+
     Write-Host "Starting $QvaComposeFile (profiles: $($Profiles -join ', '))..." -ForegroundColor Green
     docker compose -f $QvaComposeFile @profileArgs up -d --build --remove-orphans
 
-    Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "ollama" -ExpectedState "healthy" -TimeoutSeconds 120
     Wait-ForComposeService -ComposeFile $QvaComposeFile -ServiceName "qva" -ExpectedState "healthy" -TimeoutSeconds 60 -WarnOnly
 
     $tunnelUrl = $null
